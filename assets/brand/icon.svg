@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Anzol">
+<rect width="512" height="512" fill="#15140f"/>
+<circle cx="300" cy="118" r="30" fill="none" stroke="#f6f5f1" stroke-width="22"/>
+<path d="M300 148 V318 a92 92 0 0 1 -184 0 V236" fill="none" stroke="#B43C0E" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M116 236 l44 50" fill="none" stroke="#B43C0E" stroke-width="30" stroke-linecap="round"/>
+<rect x="340" y="380" width="96" height="28" rx="14" fill="#f6f5f1"/>
+</svg>

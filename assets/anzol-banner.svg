@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="t d">
+  <title id="t">Anzol: triagem de URLs de phishing com árvore de decisão</title>
+  <desc id="d">Uma barra de endereço com uma URL de phishing. As partes suspeitas estão marcadas e um anzol fisga a URL. Abaixo, o caminho de decisão termina no veredito phishing.</desc>
+  <rect width="1280" height="340" fill="#f3f0e8"/>
+  <rect x="0.5" y="0.5" width="1279" height="339" fill="none" stroke="#17150f"/>
+  <g font-family="'Courier New',Courier,monospace" font-size="12" letter-spacing="2" fill="#4a463c" font-weight="700">
+    <text x="48" y="44">ANZOL / TRIAGEM DE PHISHING POR URL</text>
+    <text x="1232" y="44" text-anchor="end">TLP:CLEAR</text>
+  </g>
+  <line x1="48" y1="62" x2="1232" y2="62" stroke="#17150f"/>
+  <text x="48" y="168" font-family="Georgia,'Times New Roman',serif" font-size="78" font-weight="700" fill="#17150f" letter-spacing="-2">Anzol</text>
+  <text x="50" y="214" font-family="Georgia,'Times New Roman',serif" font-size="25" font-style="italic" fill="#4a463c">Reconhece a isca antes da mordida.</text>
+  <line x1="50" y1="250" x2="170" y2="250" stroke="#b43c0e" stroke-width="4"/>
+  <text x="50" y="284" font-family="'Courier New',Courier,monospace" font-size="12" font-weight="700" fill="#4a463c" letter-spacing="2">ÁRVORE DE DECISÃO · REGRAS LEGÍVEIS</text>
+
+  <!-- linha e anzol -->
+  <g fill="none" stroke="#17150f" stroke-width="3" stroke-linecap="round">
+    <line x1="1166" y1="62" x2="1166" y2="96"/>
+  </g>
+  <g transform="translate(560 86)">
+    <!-- cartão -->
+    <rect width="672" height="212" fill="#fbf9f3" stroke="#17150f"/>
+    <!-- barra de endereço -->
+    <rect x="22" y="22" width="628" height="40" fill="#f3f0e8" stroke="#17150f"/>
+    <g font-family="'Courier New',Courier,monospace" font-size="15" font-weight="700">
+      <text x="36" y="48" fill="#4a463c" textLength="72" lengthAdjust="spacingAndGlyphs">https://</text>
+      <text x="108" y="48" fill="#17150f" textLength="36" lengthAdjust="spacingAndGlyphs">itau</text>
+      <rect x="143" y="31" width="11" height="22" fill="#b43c0e"/>
+      <text x="144" y="48" fill="#fff" textLength="9" lengthAdjust="spacingAndGlyphs">-</text>
+      <text x="153" y="48" fill="#17150f" textLength="81" lengthAdjust="spacingAndGlyphs">seguranca</text>
+      <rect x="233" y="31" width="11" height="22" fill="#b43c0e"/>
+      <text x="234" y="48" fill="#fff" textLength="9" lengthAdjust="spacingAndGlyphs">-</text>
+      <text x="243" y="48" fill="#17150f" textLength="81" lengthAdjust="spacingAndGlyphs">atualizar</text>
+      <rect x="323" y="31" width="38" height="22" fill="#b43c0e"/>
+      <text x="324" y="48" fill="#fff" textLength="36" lengthAdjust="spacingAndGlyphs">.top</text>
+      <text x="360" y="48" fill="#17150f" textLength="9" lengthAdjust="spacingAndGlyphs">/</text>
+      <rect x="367" y="31" width="49" height="22" fill="none" stroke="#b43c0e" stroke-width="2"/>
+      <text x="369" y="48" fill="#b43c0e" textLength="45" lengthAdjust="spacingAndGlyphs">login</text>
+    </g>
+    <!-- anzol fisgando a barra -->
+    <g fill="none" stroke="#17150f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="606" y1="-24" x2="606" y2="44"/>
+      <path d="M606 44 v20 a18 18 0 0 1 -36 0 v-14"/>
+      <path d="M570 50 l8 10"/>
+    </g>
+    <!-- caminho de decisão -->
+    <g font-family="'Courier New',Courier,monospace" font-size="12" font-weight="700" letter-spacing="1">
+      <text x="22" y="92" fill="#4a463c">num_hifens_host = 2 &gt; 0.50</text>
+      <text x="22" y="112" fill="#4a463c">  └ comprimento_caminho = 6 &lt;= 24.50</text>
+      <text x="22" y="132" fill="#4a463c">      └ tld_suspeito = 1</text>
+    </g>
+    <g fill="#cfc9ba"><rect x="330" y="86" width="300" height="5"/><rect x="330" y="106" width="260" height="5"/><rect x="330" y="126" width="220" height="5"/></g>
+    <!-- veredito -->
+    <rect x="22" y="152" width="628" height="26" fill="#b43c0e"/>
+    <text x="34" y="170" font-family="'Courier New',Courier,monospace" font-size="13" font-weight="700" fill="#fff" letter-spacing="1">=&gt; PHISHING · 100% · ISCA RECONHECIDA</text>
+    <text x="22" y="198" font-family="'Courier New',Courier,monospace" font-size="10" fill="#b43c0e" font-weight="700" letter-spacing="2">ANÁLISE LÉXICA. A URL NUNCA É ACESSADA.</text>
+  </g>
+</svg>
