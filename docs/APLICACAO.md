@@ -10,7 +10,7 @@ anzol classificar --modelo modelos/anzol.joblib "https://conta-gov-br-beneficio.
 
 ```text
 [phishing    100%] https://conta-gov-br-beneficio.online/cpf
-[legitima     73%] https://www.gov.br/
+[legitima     54%] https://www.gov.br/
 ```
 
 O modelo lembra se foi treinado com `--so-host` e aplica o mesmo tratamento sozinho. Não é preciso repetir a opção.
@@ -36,7 +36,7 @@ A confiança é a proporção de exemplos de treino da classe vencedora na folha
 | qualquer | < 70% | Revisar manualmente: o modelo está em dúvida |
 | legitima | ≥ 90% | Baixa prioridade, mas **não** é garantia de segurança |
 
-Ajuste os limites com os seus próprios dados.
+Ajuste os limites com os seus próprios dados. O `www.gov.br` acima, com 54%, cai em "revisar": o modelo não tem certeza, e diz isso.
 
 ## Explicar uma decisão
 
@@ -46,14 +46,16 @@ anzol explicar --modelo modelos/anzol.joblib "https://www.itau.com.br/"
 
 ```text
 https://www.itau.com.br/
+  num_subdominios = 1 > 0.50  (níveis antes do domínio registrado (sem contar www))
+  comprimento_host = 11 <= 21.50  (tamanho do domínio)
   num_digitos_host = 0 <= 0.50  (dígitos no domínio)
-  num_subdominios = 2 > 0.50  (níveis antes do domínio registrado)
-  comprimento_url = 15 <= 30.50  (tamanho total da URL)
-  tld_suspeito = 0 <= 0.50  (TLD barato frequente em campanhas)
-  palavras_isca = 0 <= 0.50  (palavras-isca (login, senha, verify...))
-  num_hifens_host = 0 <= 0.50  (hífens no domínio)
-  => legitima (73%)
+  comprimento_url = 11 <= 14.50  (tamanho total da URL)
+  comprimento_url = 11 <= 11.50  (tamanho total da URL)
+  entropia_host = 3.17 > 1.98  (aleatoriedade do domínio (DGA))
+  => legitima (84%)
 ```
+
+Com `--so-host`, os números se referem ao domínio já reduzido (`itau.com.br`).
 
 Cada linha é uma pergunta que a árvore fez. Dá para copiar essa saída num relatório de incidente para justificar a triagem.
 
@@ -80,6 +82,6 @@ modelo.metricas  # métricas do treino
 ## Limites
 
 - Análise **léxica**: um domínio de golpe sem sinais no texto (por exemplo `itau-cliente.com.br`, registrado de verdade) pode passar.
-- Não usa a Public Suffix List: em `www.itau.com.br`, o `.com.br` conta como um nível de subdomínio. Veja [COMO_FUNCIONA.md](COMO_FUNCIONA.md#limites-conhecidos).
+- Não usa a Public Suffix List: em `itau.com.br`, o `.com.br` conta como um nível de subdomínio. Veja [COMO_FUNCIONA.md](COMO_FUNCIONA.md#limites-conhecidos).
 - Não substitui reputação, idade do domínio, certificado ou análise do conteúdo da página.
 - Só carregue arquivos `.joblib` de origem confiável (pickle).

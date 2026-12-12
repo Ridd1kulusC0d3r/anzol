@@ -7,7 +7,7 @@ URL ─► (opcional) reduzir ao domínio ─► 16 características numéricas 
                  --so-host                anzol/features.py               anzol/modelo.py      anzol explicar
 ```
 
-1. **Extração** (`anzol/features.py`): só biblioteca padrão. A URL é analisada como texto com `urllib.parse`. Nenhuma requisição de rede é feita.
+1. **Extração** (`anzol/features.py`): só biblioteca padrão. Com `--so-host`, a URL é antes reduzida ao domínio, sem o `www.` inicial. A URL é analisada como texto com `urllib.parse`. Nenhuma requisição de rede é feita.
 2. **Árvore de decisão** (`scikit-learn`, `DecisionTreeClassifier`): aprende uma sequência de perguntas do tipo "o domínio tem mais de 0,5 hífen?". Usa `class_weight="balanced"` para não favorecer a classe maior.
 3. **Explicação**: `decision_path` devolve os nós visitados, e o Anzol traduz cada um numa frase.
 
@@ -19,7 +19,7 @@ URL ─► (opcional) reduzir ao domínio ─► 16 características numéricas 
 |---|---|---|
 | `comprimento_url` | Tamanho total | Iscas costumam empilhar palavras e parâmetros |
 | `comprimento_host` | Tamanho do domínio | Domínios de golpe são longos para imitar marcas |
-| `num_subdominios` | Níveis antes do domínio registrado | `login.banco.com.golpe.xyz` esconde o domínio real à direita |
+| `num_subdominios` | Níveis antes do domínio registrado, sem contar `www` | `login.banco.com.golpe.xyz` esconde o domínio real à direita |
 | `num_hifens_host` | Hífens no domínio | `banco-seguranca-atualizar` é um padrão clássico |
 | `num_digitos_host` | Dígitos no domínio | Domínios gerados ou trocas como `paypa1` |
 | `entropia_host` | Aleatoriedade (Shannon) | Domínios gerados por algoritmo (DGA) |
@@ -49,7 +49,7 @@ O Anzol conta alguns desses sinais (palavras-isca, hífens, subdomínios, `@`). 
 
 ## Limites conhecidos
 
-- **Sem Public Suffix List.** `num_subdominios` conta `www.itau.com.br` como 2, porque não sabe que `.com.br` é um sufixo único. O efeito afeta igualmente legítimas e phishing do mesmo país, mas pode enviesar datasets que misturam países.
+- **Sem Public Suffix List.** `num_subdominios` conta `itau.com.br` como 1, porque não sabe que `.com.br` é um sufixo único. O efeito afeta igualmente legítimas e phishing do mesmo país, mas pode enviesar datasets que misturam países.
 - **Análise só léxica.** Não vê idade do domínio, reputação, certificado nem o conteúdo da página.
 - **Homógrafos sem punycode** (Unicode exibido diretamente) não são detectados.
 - **Palavras-isca em português e inglês.** Outras línguas precisam ser adicionadas.

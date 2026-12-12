@@ -42,5 +42,12 @@ def test_entropia(texto, esperado):
 
 
 def test_so_host():
-    assert so_host("https://WWW.Exemplo.com:8443/a?b=1") == "www.exemplo.com"
+    assert so_host("https://WWW.Exemplo.com:8443/a?b=1") == "exemplo.com"
     assert so_host("bit.ly/abc") == "bit.ly"
+
+
+def test_www_nao_conta_como_subdominio():
+    assert extrair("https://www.github.com/")["num_subdominios"] == extrair("https://github.com/")["num_subdominios"] == 0
+    assert extrair("https://login.github.com/")["num_subdominios"] == 1
+    assert so_host("https://www.github.com/login") == "github.com"
+    assert so_host("http://www.com") == "www.com"

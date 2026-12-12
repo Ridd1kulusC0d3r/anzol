@@ -50,12 +50,12 @@ anzol dados phiusiil --amostra 30000 --saida data/phiusiil.csv
 anzol treinar --csv data/phiusiil.csv --so-host --saida modelos/anzol.joblib --metricas modelos/metricas.json
 ```
 
-| Modo (30 mil URLs do PhiUSIIL) | Acurácia | Phishing detectado | `https://www.itau.com.br/` |
-|---|---:|---:|---|
-| URL completa | 99,5% | 99% | ❌ classificada como phishing |
-| `--so-host` (recomendado) | 80,6% | 59% | ✅ legítima |
+| Modo (30 mil URLs do PhiUSIIL) | Acurácia | Phishing detectado | `https://www.itau.com.br/` | `https://github.com/login` |
+|---|---:|---:|---|---|
+| URL completa | 99,3% | 98% | ❌ phishing | ❌ phishing |
+| `--so-host` (recomendado) | 78,6% | 65% | ✅ legítima (84%) | ✅ legítima (75%) |
 
-Com a URL completa, a acurácia é alta porque o modelo aprende um **atalho do dataset**: no PhiUSIIL, todas as URLs legítimas são páginas iniciais com HTTPS, sem caminho. `--so-host` olha só o domínio. A acurácia cai, mas passa a medir o que o modelo realmente sabe. A explicação completa está em [docs/TREINAMENTO.md](docs/TREINAMENTO.md#a-armadilha-do-atalho).
+Com a URL completa, a acurácia é alta porque o modelo aprende **atalhos do dataset**: no PhiUSIIL, todas as URLs legítimas usam HTTPS, não têm caminho e começam com `www.`. `--so-host` olha só o domínio e ignora o `www.`. A acurácia cai, mas passa a medir o que o modelo realmente sabe. A explicação completa está em [docs/TREINAMENTO.md](docs/TREINAMENTO.md#a-armadilha-do-atalho).
 
 ## Comandos
 
@@ -71,7 +71,7 @@ Com a URL completa, a acurácia é alta porque o modelo aprende um **atalho do d
 ## O que o Anzol é, e o que não é
 
 - **É** uma triagem: ordena o que um analista deve olhar primeiro e explica o porquê.
-- **Não é** um bloqueador. No modo honesto, cerca de 4 em cada 10 URLs de phishing passam. Combine com reputação, idade do domínio e análise de conteúdo.
+- **Não é** um bloqueador. No modo honesto, cerca de 1 em cada 3 URLs de phishing passa. Combine com reputação, idade do domínio e análise de conteúdo.
 - **Não acessa** as URLs. Uma isca que imita bem um domínio legítimo, sem hífens, dígitos ou TLD suspeito, engana a análise léxica.
 - `modelos/*.joblib` usa pickle: **só carregue modelos que você treinou** ou de origem confiável.
 

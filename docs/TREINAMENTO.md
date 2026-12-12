@@ -63,15 +63,15 @@ O comando separa **75% para treino e 25% para teste**, de forma estratificada e 
 ```text
 Modo: só domínio (--so-host) | profundidade 6
 Amostras: 30000 (treino 22500, teste 7500)
-Acurácia no teste: 80.6%
+Acurácia no teste: 78.6%
 
               precision    recall  f1-score   support
-    legitima       0.76      0.96      0.85      4327
-    phishing       0.92      0.59      0.72      3173
+    legitima       0.78      0.88      0.83      4327
+    phishing       0.80      0.65      0.72      3173
 ```
 
-- **precision (phishing) 0,92**: quando o Anzol diz "phishing", acerta 92% das vezes. Poucos alarmes falsos.
-- **recall (phishing) 0,59**: dos phishings reais, encontrou 59%. Os outros 41% **passaram**. É o número mais importante para segurança.
+- **precision (phishing) 0,80**: quando o Anzol diz "phishing", acerta 80% das vezes.
+- **recall (phishing) 0,65**: dos phishings reais, encontrou 65%. Os outros 35% **passaram**. É o número mais importante para segurança.
 - **Matriz de confusão**: na linha `phishing`, a coluna `legitima` conta os golpes que passaram.
 - **Características que mais pesaram**: se uma só domina (peso perto de 1,0), desconfie de atalho.
 - **Regras**: leia de cima para baixo. Cada `|---` é uma pergunta, e `class:` é a decisão.
@@ -89,20 +89,20 @@ done
 
 ## 5. A armadilha do atalho
 
-Com a URL completa, o PhiUSIIL dá **99,5% de acurácia**, e mesmo assim o modelo classifica `https://www.itau.com.br/` como phishing. O motivo:
+Com a URL completa, o PhiUSIIL dá **99,3% de acurácia**, e mesmo assim o modelo classifica `https://www.itau.com.br/` e `https://github.com/login` como phishing. O motivo:
 
-| Classe | Usa HTTPS | Sem caminho |
-|---|---:|---:|
-| legitima | 100% | 100% |
-| phishing | 49% | 40% |
+| Classe | Usa HTTPS | Sem caminho | Começa com `www.` |
+|---|---:|---:|---:|
+| legitima | 100% | 100% | 100% |
+| phishing | 49% | 40% | 41% |
 
-Todas as URLs legítimas do dataset são páginas iniciais com HTTPS. A árvore aprende "tem caminho = phishing", e até a barra final de `itau.com.br/` basta para ela errar. Isso se chama **shortcut learning**: o modelo acerta no teste porque o teste tem o mesmo viés do treino.
+Todas as URLs legítimas do dataset são páginas iniciais com HTTPS e `www.`. A árvore aprende "tem caminho = phishing", e até a barra final de `itau.com.br/` basta para ela errar. Na primeira versão do Anzol, mesmo o modo só-domínio ainda caía no terceiro atalho, "sem `www.` = phishing", e condenava `github.com`. Hoje `--so-host` remove o `www.` e a contagem de subdomínios o ignora. Isso se chama **shortcut learning**: o modelo acerta no teste porque o teste tem o mesmo viés do treino.
 
 Como evitar:
 
 1. **Leia as regras.** Se a primeira pergunta não tem relação com golpe (`usa_https`, `comprimento_caminho`), investigue.
 2. **Teste casos que você conhece**, sobretudo legítimos com caminho longo e phishing com HTTPS.
-3. **Neutralize a diferença de formato.** `--so-host` faz isso descartando tudo que não é o domínio.
+3. **Neutralize a diferença de formato.** `--so-host` faz isso descartando tudo que não é o domínio, inclusive o `www.`.
 4. **Desconfie de acurácia perto de 100%** em problemas difíceis.
 
 ## 6. Guardar e versionar o modelo

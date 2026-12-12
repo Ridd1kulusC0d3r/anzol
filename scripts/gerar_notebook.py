@@ -77,10 +77,11 @@ Sorteamos 30 mil para o treino ficar rápido. Use `--amostra 0` para baixar toda
 code("!anzol dados phiusiil --amostra 30000 --saida data/phiusiil.csv")
 code("""
 !anzol treinar --csv data/phiusiil.csv --saida modelos/url_completa.joblib | head -n 3
-!anzol classificar --modelo modelos/url_completa.joblib "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/"
+!anzol classificar --modelo modelos/url_completa.joblib \\
+  "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/" "https://github.com/login"
 """)
 md("""
-⚠️ **Acima de 99% de acurácia, mas o modelo errou a página inicial verdadeira do Itaú.** A célula abaixo mostra por quê:
+⚠️ **Acima de 99% de acurácia, mas o modelo errou o Itaú e o GitHub verdadeiros.** A célula abaixo mostra por quê:
 """)
 code("""
 import pandas as pd
@@ -88,18 +89,20 @@ from urllib.parse import urlsplit
 d = pd.read_csv('data/phiusiil.csv')
 d['https'] = d.url.str.startswith('https')
 d['sem_caminho'] = d.url.map(lambda u: urlsplit(u).path == '')
-d.groupby('rotulo')[['https', 'sem_caminho']].mean().round(3)
+d['www'] = d.url.map(lambda u: (urlsplit(u).hostname or '').startswith('www.'))
+d.groupby('rotulo')[['https', 'sem_caminho', 'www']].mean().round(3)
 """)
 md("""
-Neste dataset, **100% das URLs legítimas são `https` sem caminho nenhum**. Com a URL completa, a árvore aprende esse
-**atalho** (*shortcut learning*), e não o que caracteriza um golpe. Até a barra final de `itau.com.br/` basta para ela errar.
+Neste dataset, **100% das URLs legítimas são `https`, sem caminho e começam com `www.`**. Com a URL completa, a árvore
+aprende esses **atalhos** (*shortcut learning*), e não o que caracteriza um golpe. Até a barra final de `itau.com.br/`
+basta para ela errar, e `github.com` (sem `www.`) também cai.
 
 **Lição:** acurácia alta não prova que o modelo serve. Leia as regras e teste casos que você conhece.
 """)
 
 md("""
 ## D. Modelo final: só o domínio
-`--so-host` descarta esquema, caminho e parâmetros. A acurácia cai para cerca de 80%, mas agora é **honesta**.
+`--so-host` descarta esquema, caminho, parâmetros e o `www.` inicial. A acurácia cai para cerca de 79%, mas agora é **honesta**.
 `--metricas` grava os números em JSON para comparar versões.
 """)
 code("!anzol treinar --csv data/phiusiil.csv --so-host --profundidade 6 --saida modelos/anzol.joblib --metricas modelos/metricas.json")
@@ -120,8 +123,8 @@ Trate abaixo de 70% como "revisar manualmente".
 """)
 code("""
 !anzol classificar --modelo modelos/anzol.joblib \\
-  "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/" \\
-  "https://service-mitld.firebaseapp.com/" "https://www.uni-mainz.de"
+  "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/" "https://github.com/login" \\
+  "https://service-mitld.firebaseapp.com/" "https://www.uni-mainz.de" "https://bit.ly/abc"
 """)
 code("""
 # Uma lista inteira: uma URL por linha, linhas com # são ignoradas

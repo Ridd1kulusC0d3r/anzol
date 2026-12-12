@@ -87,7 +87,7 @@ ENCURTADORES = frozenset(
 DESCRICOES = {
     "comprimento_url": "tamanho total da URL",
     "comprimento_host": "tamanho do domínio",
-    "num_subdominios": "níveis antes do domínio registrado",
+    "num_subdominios": "níveis antes do domínio registrado (sem contar www)",
     "num_hifens_host": "hífens no domínio",
     "num_digitos_host": "dígitos no domínio",
     "entropia_host": "aleatoriedade do domínio (DGA)",
@@ -121,12 +121,13 @@ def entropia(texto: str) -> float:
 
 
 def so_host(url: str) -> str:
-    """Reduz a URL ao nome do host, em minúsculas.
+    """Reduz a URL ao nome do host, em minúsculas e sem o "www." inicial.
 
     Evita que o modelo aprenda atalhos de um dataset, como "toda URL legítima
-    é https sem caminho".
+    é https, sem caminho e começa com www".
     """
-    return (urlsplit(_com_esquema(url)).hostname or url.strip()).lower()
+    host = (urlsplit(_com_esquema(url)).hostname or url.strip()).lower()
+    return host[4:] if host.startswith("www.") and host.count(".") > 1 else host
 
 
 def extrair(url: str) -> dict[str, float]:
@@ -146,6 +147,8 @@ def extrair(url: str) -> dict[str, float]:
 
     rotulos = [r for r in host.split(".") if r]
     tld = rotulos[-1] if rotulos else ""
+    if rotulos[:1] == ["www"]:  # www não diz nada sobre a intenção
+        rotulos = rotulos[1:]
     minusculo = bruta.lower()
 
     return {

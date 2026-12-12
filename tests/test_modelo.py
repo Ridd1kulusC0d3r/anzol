@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -74,3 +75,23 @@ def test_cli_fluxo_completo(tmp_path, capsys):
 
 def test_cli_modelo_inexistente(tmp_path):
     assert main(["classificar", "--modelo", str(tmp_path / "nao.joblib"), "https://a.com"]) == 2
+
+
+def test_cli_salva_mesmo_com_saida_cortada(tmp_path, monkeypatch):
+    caminho = tmp_path / "anzol.joblib"
+
+    def quebra(*args, **kwargs):
+        raise BrokenPipeError
+
+    monkeypatch.setattr("sys.stdout", sys.stdout)  # restaura o stdout depois do teste
+    monkeypatch.setattr("builtins.print", quebra)
+    assert main(["treinar", "--csv", str(EXEMPLO), "--saida", str(caminho)]) == 0
+    assert caminho.exists()
+
+
+def test_cli_csv_sem_linhas_em_branco(tmp_path, capsys):
+    caminho = tmp_path / "anzol.joblib"
+    main(["treinar", "--csv", str(EXEMPLO), "--saida", str(caminho)])
+    capsys.readouterr()
+    main(["classificar", "--modelo", str(caminho), "--formato", "csv", "https://a.com", "https://b.com"])
+    assert "\r" not in capsys.readouterr().out

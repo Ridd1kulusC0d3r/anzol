@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -39,11 +40,13 @@ def cmd_treinar(args) -> int:
 
     urls, rotulos = carregar_csv(args.csv)
     modelo, relatorio = treinar(urls, rotulos, profundidade=args.profundidade, modo_host=args.so_host)
-    print(relatorio)
+    # Salva antes de imprimir: se a saída for cortada (| head), o modelo já está no disco.
     caminho = modelo.salvar(args.saida)
-    print(f"Modelo salvo em {caminho}")
     if args.metricas:
         Path(args.metricas).write_text(json.dumps(modelo.metricas, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(relatorio)
+    print(f"Modelo salvo em {caminho}")
+    if args.metricas:
         print(f"Métricas salvas em {args.metricas}")
     return 0
 
@@ -56,7 +59,7 @@ def cmd_classificar(args) -> int:
     if args.formato == "json":
         print(json.dumps(resultados, ensure_ascii=False, indent=2))
     elif args.formato == "csv":
-        escritor = csv.DictWriter(sys.stdout, fieldnames=["url", "classe", "confianca"])
+        escritor = csv.DictWriter(sys.stdout, fieldnames=["url", "classe", "confianca"], lineterminator="\n")
         escritor.writeheader()
         escritor.writerows(resultados)
     else:
@@ -147,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
     args = construir_parser().parse_args(argv)
     try:
         return args.func(args)
+    except BrokenPipeError:  # saída cortada por head, less etc.
+        sys.stdout = open(os.devnull, "w")  # evita outro erro ao descarregar a saída na saída do Python
+        return 0
     except (ValueError, FileNotFoundError, TypeError) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return 2
