@@ -51,3 +51,22 @@ def test_www_nao_conta_como_subdominio():
     assert extrair("https://login.github.com/")["num_subdominios"] == 1
     assert so_host("https://www.github.com/login") == "github.com"
     assert so_host("http://www.com") == "www.com"
+
+
+def test_subdominios_pela_public_suffix_list():
+    assert extrair("https://www2.bancobrasil.com.br/")["num_subdominios"] == 1
+    assert extrair("https://www.itau.com.br/")["num_subdominios"] == 0
+    assert extrair("https://acesso.gov.br/")["num_subdominios"] == 0
+    assert extrair("http://paypal.com.secure-login.xyz/")["num_subdominios"] == 2
+    assert extrair("http://192.168.0.1/")["num_subdominios"] == 0
+
+
+def test_dominio_registravel_e_plataforma():
+    from anzol.features import dominio_registravel, em_plataforma
+
+    assert dominio_registravel("https://login.itau.com.br/x") == "itau.com.br"
+    assert dominio_registravel("http://10.0.0.1/") == ""
+    assert extrair("https://golpe.github.io/")["plataforma"] == 1
+    assert extrair("https://golpe.blogspot.com.br/")["plataforma"] == 1
+    assert extrair("https://github.com/")["plataforma"] == 0
+    assert em_plataforma("sites.google.com") and not em_plataforma("mail.google.com")

@@ -1,11 +1,13 @@
 """Linha de comando do Anzol.
 
 anzol treinar     --csv data/exemplo.csv --saida modelos/anzol.joblib
+anzol treinar     --csv data/phiusiil.csv --so-host --lista data/tranco.csv
 anzol classificar --modelo modelos/anzol.joblib URL [URL ...]
 anzol classificar --modelo modelos/anzol.joblib --arquivo urls.txt --formato csv
 anzol explicar    --modelo modelos/anzol.joblib URL
 anzol regras      --modelo modelos/anzol.joblib
 anzol dados phiusiil --amostra 30000 --saida data/phiusiil.csv
+anzol dados tranco   --saida data/tranco.csv
 anzol features    URL
 """
 
@@ -39,7 +41,15 @@ def cmd_treinar(args) -> int:
     from .modelo import carregar_csv, treinar
 
     urls, rotulos = carregar_csv(args.csv)
-    modelo, relatorio = treinar(urls, rotulos, profundidade=args.profundidade, modo_host=args.so_host)
+    modelo, relatorio = treinar(
+        urls,
+        rotulos,
+        profundidade=args.profundidade,
+        modo_host=args.so_host,
+        tranco=args.lista,
+        top=args.lista_top,
+        minimo_abusos=args.lista_abusos,
+    )
     # Salva antes de imprimir: se a saída for cortada (| head), o modelo já está no disco.
     caminho = modelo.salvar(args.saida)
     if args.metricas:
@@ -59,12 +69,12 @@ def cmd_classificar(args) -> int:
     if args.formato == "json":
         print(json.dumps(resultados, ensure_ascii=False, indent=2))
     elif args.formato == "csv":
-        escritor = csv.DictWriter(sys.stdout, fieldnames=["url", "classe", "confianca"], lineterminator="\n")
+        escritor = csv.DictWriter(sys.stdout, fieldnames=["url", "classe", "confianca", "motivo"], lineterminator="\n")
         escritor.writeheader()
         escritor.writerows(resultados)
     else:
         for r in resultados:
-            print(f"[{r['classe']:<10} {r['confianca']:5.0%}] {r['url']}")
+            print(f"[{r['classe']:<10} {r['confianca']:5.0%} {r['motivo']:<6}] {r['url']}")
     return 0
 
 
@@ -92,10 +102,19 @@ def cmd_regras(args) -> int:
 
 
 def cmd_dados(args) -> int:
+    if args.fonte == "tranco":
+        from .lista import baixar_tranco
+
+        saida = args.saida or Path("data/tranco.csv")
+        total = baixar_tranco(saida)
+        print(f"{total} domínios gravados em {saida}")
+        return 0
+
     from .dados import baixar_phiusiil
 
-    total = baixar_phiusiil(args.saida, amostra=args.amostra or None)
-    print(f"{total} URLs gravadas em {args.saida}")
+    saida = args.saida or Path("data/phiusiil.csv")
+    total = baixar_phiusiil(saida, amostra=args.amostra or None)
+    print(f"{total} URLs gravadas em {saida}")
     return 0
 
 
@@ -119,6 +138,14 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--profundidade", type=int, default=6, help="altura máxima da árvore (padrão 6)")
     p.add_argument("--so-host", action="store_true", help="usa só o domínio (recomendado para dados reais)")
     p.add_argument("--metricas", type=Path, help="grava as métricas em JSON")
+    p.add_argument("--lista", type=Path, help="CSV da Tranco (anzol dados tranco): libera domínios populares")
+    p.add_argument("--lista-top", type=int, default=50000, help="quantos domínios da Tranco usar (padrão 50000)")
+    p.add_argument(
+        "--lista-abusos",
+        type=int,
+        default=10,
+        help="subdomínios de phishing no treino para um domínio virar plataforma e sair da lista (padrão 10)",
+    )
     p.set_defaults(func=cmd_treinar)
 
     for nome, func, ajuda in (
@@ -139,10 +166,10 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--modelo", type=Path, default=MODELO_PADRAO)
     p.set_defaults(func=cmd_regras)
 
-    p = sub.add_parser("dados", help="baixa um dataset público já no formato url,rotulo")
-    p.add_argument("fonte", choices=("phiusiil",))
-    p.add_argument("--amostra", type=int, default=30000, help="nº de URLs sorteadas (0 = todas, ~235 mil)")
-    p.add_argument("--saida", type=Path, default=Path("data/phiusiil.csv"))
+    p = sub.add_parser("dados", help="baixa o PhiUSIIL (url,rotulo) ou a lista Tranco de domínios populares")
+    p.add_argument("fonte", choices=("phiusiil", "tranco"))
+    p.add_argument("--amostra", type=int, default=30000, help="phiusiil: nº de URLs sorteadas (0 = todas, ~235 mil)")
+    p.add_argument("--saida", type=Path, help="padrão: data/phiusiil.csv ou data/tranco.csv")
     p.set_defaults(func=cmd_dados)
     return parser
 

@@ -33,7 +33,7 @@ e nunca acessa o site.
 | **A. Preparar** | Instalar o Anzol | ~1 min |
 | **B. Primeiro treino** | Dataset de exemplo (110 URLs) e leitura das regras | segundos |
 | **C. Dados reais** | PhiUSIIL (235 mil URLs) e a armadilha do atalho | ~1 min |
-| **D. Modelo final** | Treinar, salvar e guardar no Google Drive | segundos |
+| **D. Modelo final** | Dataset completo + lista Tranco, salvar no Google Drive | ~2 min |
 | **E. Aplicar** | Classificar uma URL, uma lista ou um arquivo e explicar cada decisão | segundos |
 | **F. Seus dados** | Treinar com o seu próprio CSV | — |
 
@@ -101,11 +101,32 @@ basta para ela errar, e `github.com` (sem `www.`) também cai.
 """)
 
 md("""
-## D. Modelo final: só o domínio
-`--so-host` descarta esquema, caminho, parâmetros e o `www.` inicial. A acurácia cai para cerca de 79%, mas agora é **honesta**.
-`--metricas` grava os números em JSON para comparar versões.
+## D. Modelo final: só o domínio, dataset completo e lista Tranco
+`--so-host` descarta esquema, caminho, parâmetros e o `www.` inicial. A acurácia cai, mas agora é **honesta**.
+
+Só a árvore ainda erra um tipo de site: **subdomínios de login reais** (`accounts.google.com`, `login.microsoftonline.com`,
+`www2.bancobrasil.com.br`). No PhiUSIIL quase nenhuma URL legítima tem subdomínio, então a árvore desconfia deles.
+Por isso o modelo final usa também a **lista Tranco** de domínios populares, com três travas:
+
+1. plataformas abertas (`github.io`, `wixsite.com`, `sharepoint.com`...) nunca são liberadas;
+2. domínios com 10 ou mais subdomínios de phishing **no treino** viram plataformas aprendidas;
+3. hosts exatos vistos como phishing no treino nunca são liberados.
+
+A lista **só libera**, nunca acusa. Para aprender bem as plataformas abusadas, este passo usa as **235 mil URLs**.
 """)
-code("!anzol treinar --csv data/phiusiil.csv --so-host --profundidade 6 --saida modelos/anzol.joblib --metricas modelos/metricas.json")
+code("""
+!anzol dados phiusiil --amostra 0 --saida data/phiusiil_completo.csv
+!anzol dados tranco --saida data/tranco.csv
+""")
+code("""
+!anzol treinar --csv data/phiusiil_completo.csv --so-host --lista data/tranco.csv \\
+  --saida modelos/anzol.joblib --metricas modelos/metricas.json | head -n 45
+""")
+md("""
+**O que conferir no relatório:** a acurácia "só árvore", a de "árvore + lista" e, principalmente, o
+**phishing liberado por engano** (perto de 0,7% do phishing do teste). Esse é o preço da lista: ela tira os falsos
+alarmes dos sites de login verdadeiros, mas o custo não é zero.
+""")
 code("""
 # Opcional: guardar o modelo no seu Google Drive para usar depois (ou no Mac)
 from google.colab import drive
@@ -116,15 +137,18 @@ drive.mount('/content/drive')
 
 md("""
 ## E. Aplicar
-O modelo salvo lembra se foi treinado com `--so-host` e aplica o mesmo tratamento sozinho.
+O modelo salvo lembra se foi treinado com `--so-host` e guarda a lista; aplica tudo sozinho.
 
-**Leitura da confiança:** é a proporção de exemplos de treino daquela classe na folha da árvore.
-Trate abaixo de 70% como "revisar manualmente".
+**Colunas da saída**
+- **motivo**: `arvore` (regras aprendidas) ou `lista` (domínio popular da Tranco, sem sinal de abuso).
+- **confiança**: na árvore, é a proporção de exemplos de treino daquela classe na folha. Trate abaixo de 70% como
+  "revisar manualmente". Quando o motivo é `lista`, a confiança é sempre 100%: não é uma probabilidade.
 """)
 code("""
 !anzol classificar --modelo modelos/anzol.joblib \\
   "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/" "https://github.com/login" \\
-  "https://service-mitld.firebaseapp.com/" "https://www.uni-mainz.de" "https://bit.ly/abc"
+  "https://accounts.google.com/" "https://www2.bancobrasil.com.br/aapf/login.html" \\
+  "https://service-mitld.firebaseapp.com/" "https://office365-signin.github.io/" "https://bit.ly/abc"
 """)
 code("""
 # Uma lista inteira: uma URL por linha, linhas com # são ignoradas
@@ -155,12 +179,14 @@ from google.colab import files
 enviado = files.upload()          # escolha o CSV
 nome = next(iter(enviado))
 !anzol treinar --csv "$nome" --so-host --saida modelos/meu_modelo.joblib
+# Com rótulos phishing/legitima, dá para somar a lista: acrescente --lista data/tranco.csv
 """)
 
 md("""
 ### Próximos passos
 - Variar `--profundidade` (3 a 10) e comparar `metricas.json`: árvores fundas demais **decoram** o treino.
-- Juntar fontes: feeds de phishing (OpenPhish, PhishTank) e listas de domínios populares (Tranco) para as legítimas.
+- Juntar fontes: feeds de phishing (OpenPhish, PhishTank) e URLs legítimas **com subdomínio**, que faltam no PhiUSIIL.
+- Variar `--lista-top` (10 mil a 100 mil) e `--lista-abusos` e observar o "phishing liberado por engano".
 - Ler [docs/TREINAMENTO.md](https://github.com/Ridd1kulusC0d3r/anzol/blob/main/docs/TREINAMENTO.md) e [docs/APLICACAO.md](https://github.com/Ridd1kulusC0d3r/anzol/blob/main/docs/APLICACAO.md).
 """)
 

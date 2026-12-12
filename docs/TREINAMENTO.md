@@ -31,7 +31,8 @@ https://conta-gov-br-beneficio.online/cpf,phishing
 | Fonte | Como obter | Observação |
 |---|---|---|
 | `data/exemplo.csv` | Já vem no repositório | 110 URLs. Phishing **sintético**, só para aprender |
-| PhiUSIIL (UCI #967) | `anzol dados phiusiil --amostra 30000` | 235.795 URLs reais, CC BY 4.0. Tem o viés descrito abaixo |
+| PhiUSIIL (UCI #967) | `anzol dados phiusiil --amostra 0` | 235.795 URLs reais, CC BY 4.0. Tem o viés descrito abaixo. `--amostra 30000` sorteia uma parte |
+| Tranco (domínios populares) | `anzol dados tranco` | Não é dado de treino: alimenta a lista da seção 6 |
 | Seus casos | Exporte do seu SIEM, e-mail gateway ou feeds OSINT | O melhor dado é o do seu ambiente |
 
 ### Boas práticas para rotular
@@ -44,7 +45,7 @@ https://conta-gov-br-beneficio.online/cpf,phishing
 ## 3. Treinar
 
 ```bash
-anzol treinar --csv data/phiusiil.csv --so-host --profundidade 6 \
+anzol treinar --csv data/phiusiil_completo.csv --so-host --lista data/tranco.csv \
   --saida modelos/anzol.joblib --metricas modelos/metricas.json
 ```
 
@@ -55,6 +56,9 @@ anzol treinar --csv data/phiusiil.csv --so-host --profundidade 6 \
 | `--profundidade` | `6` | Número máximo de perguntas em sequência. Mais fundo aprende mais detalhes e também decora mais |
 | `--so-host` | desligado | Usa só o domínio. **Recomendado para dados reais** |
 | `--metricas` | — | Grava as métricas em JSON para comparar versões |
+| `--lista` | — | CSV da Tranco. Soma a lista de domínios populares (seção 6). Exige rótulos `phishing` e `legitima` |
+| `--lista-top` | `50000` | Quantos domínios da Tranco entram |
+| `--lista-abusos` | `10` | Subdomínios de phishing no treino para um domínio virar "plataforma" e sair da lista |
 
 O comando separa **75% para treino e 25% para teste**, de forma estratificada e com semente fixa (`42`). Duas execuções com os mesmos dados dão o mesmo modelo.
 
@@ -62,34 +66,38 @@ O comando separa **75% para treino e 25% para teste**, de forma estratificada e 
 
 ```text
 Modo: só domínio (--so-host) | profundidade 6
-Amostras: 30000 (treino 22500, teste 7500)
-Acurácia no teste: 78.6%
+Amostras: 235795 (treino 176846, teste 58949)
+Acurácia no teste (só árvore): 81.9%
 
               precision    recall  f1-score   support
-    legitima       0.78      0.88      0.83      4327
-    phishing       0.80      0.65      0.72      3173
+    legitima       0.79      0.94      0.86     33713
+    phishing       0.89      0.66      0.76     25236
+...
+=== Lista Tranco (top 50,000, plataforma aprendida com >= 10 subdomínios de phishing) ===
+Domínios liberados: 49,812 | plataformas aprendidas: 213 | hosts abusados guardados: 697
+No teste: 2541 URLs liberadas pela lista; phishing liberado por engano: 163 (0.65% do phishing)
+Acurácia só árvore: 81.9% | árvore + lista: 83.1%
 ```
 
-- **precision (phishing) 0,80**: quando o Anzol diz "phishing", acerta 80% das vezes.
-- **recall (phishing) 0,65**: dos phishings reais, encontrou 65%. Os outros 35% **passaram**. É o número mais importante para segurança.
+- **precision (phishing) 0,89**: quando a árvore diz "phishing", acerta 89% das vezes. Com a lista, sobe para 93%.
+- **recall (phishing) 0,66**: dos phishings reais, encontrou 66%. Os outros 34% **passaram**. É o número mais importante para segurança.
+- **phishing liberado por engano**: quanto do phishing a lista deixou passar. É o custo da lista; acompanhe a cada versão.
 - **Matriz de confusão**: na linha `phishing`, a coluna `legitima` conta os golpes que passaram.
 - **Características que mais pesaram**: se uma só domina (peso perto de 1,0), desconfie de atalho.
 - **Regras**: leia de cima para baixo. Cada `|---` é uma pergunta, e `class:` é a decisão.
 
 ### Escolher a profundidade
 
-Medido com o PhiUSIIL **completo** (235.795 URLs) e `--so-host`:
+Medido com o PhiUSIIL **completo** (235.795 URLs), `--so-host`, só a árvore (v0.2):
 
 | Profundidade | Acurácia | Precisão (phishing) | Recall (phishing) |
 |---:|---:|---:|---:|
-| 4 | 77,8% | 80,5% | 63,6% |
-| **6 (padrão)** | **78,4%** | **80,1%** | **65,9%** |
-| 8 | 79,7% | 85,9% | 63,0% |
-| 10 | 79,8% | 84,5% | 64,6% |
-| 15 | 79,8% | 84,7% | 64,5% |
+| 4 | 81,5% | 89,0% | 64,8% |
+| **6 (padrão)** | **81,9%** | **89,0%** | **65,8%** |
+| 8 | 82,7% | 92,0% | 65,3% |
+| 10 | 82,7% | 90,9% | 66,3% |
 
-A acurácia estaciona perto de 80%, e usar as 235 mil URLs em vez de 30 mil quase não muda o resultado. **O limite está nas características léxicas, não no volume de dados.** A profundidade 6 tem o melhor recall e ainda produz regras legíveis.
-
+A acurácia estaciona perto de 82%. **O limite está nas características léxicas, não na profundidade.** A profundidade 6 fica a menos de 1 ponto da 10 e produz regras que cabem numa tela. Na v0.1, sem a Public Suffix List e sem a característica `plataforma`, o teto era 80%.
 
 Treine com 3, 4, 6, 8 e 10 e compare os arquivos de métricas. Se o recall de phishing para de subir, ou cai, a árvore começou a **decorar** o treino (overfitting). Árvores rasas (3 ou 4) também são mais fáceis de explicar num relatório.
 
@@ -116,15 +124,52 @@ Como evitar:
 1. **Leia as regras.** Se a primeira pergunta não tem relação com golpe (`usa_https`, `comprimento_caminho`), investigue.
 2. **Teste casos que você conhece**, sobretudo legítimos com caminho longo e phishing com HTTPS.
 3. **Neutralize a diferença de formato.** `--so-host` faz isso descartando tudo que não é o domínio, inclusive o `www.`.
+5. **Procure o viés que sobrou.** Com `--so-host`, o próximo atalho é "tem subdomínio = phishing". A seção 6 trata dele.
 4. **Desconfie de acurácia perto de 100%** em problemas difíceis.
 
-## 6. Guardar e versionar o modelo
+## 6. A lista de domínios populares
 
-- O `.joblib` guarda a árvore, o modo (`--so-host` ou não), as métricas, a data do treino e as versões do Anzol e do scikit-learn.
+Mesmo com `--so-host`, a árvore desconfia de **subdomínios de login reais**: `login.microsoftonline.com` sai como phishing com 92% e `www2.bancobrasil.com.br` com 99%. É o terceiro viés do PhiUSIIL: quase nenhuma URL legítima do dataset tem subdomínio, e nenhuma está numa plataforma de hospedagem. A árvore não tem como aprender que `login.` pode ser verdadeiro.
+
+`--lista data/tranco.csv` resolve isso com uma regra que **só libera**:
+
+```text
+host já visto como phishing no TREINO?            sim -> decide a árvore
+host em plataforma aberta (curada)?               sim -> decide a árvore
+domínio registrável é plataforma aprendida?       sim -> decide a árvore
+domínio registrável está no top N da Tranco?      sim -> legitima (motivo: lista)
+                                                  não -> decide a árvore
+```
+
+- **Plataforma curada:** `PLATAFORMAS` em `anzol/features.py` (`github.io`, `wixsite.com`, `sharepoint.com`, `docs.google.com`, DNS dinâmico, `blogspot.*`…). Qualquer pessoa publica ali.
+- **Plataforma aprendida:** domínio registrável com `--lista-abusos` (10) ou mais subdomínios **diferentes** rotulados como phishing no conjunto de treino.
+- **Host abusado:** o host exato apareceu como phishing no treino. Exemplo real: `accounts.google.com` aparece 7 vezes no PhiUSIIL como isca, porque o golpe usa o **redirecionamento** `servicelogin?...&continue=` do Google para levar a vítima a outro lugar. A lista nunca libera esse host.
+- Tudo é calculado **só com o treino**, para o teste continuar honesto. O `.joblib` guarda a lista (cerca de 800 KB).
+
+**Use o dataset completo.** Com 30 mil URLs o treino tem poucos exemplos de cada plataforma abusada: só 53 são aprendidas (contra 213) e a lista libera **2,3%** do phishing, em vez de 0,65%. O `treinar` avisa quando o treino tem menos de 100 mil URLs.
+
+Escolha do tamanho (PhiUSIIL completo, teste de 58.949 URLs):
+
+| `--lista-top` | `--lista-abusos` | Acurácia | Phishing liberado | Login reais certos (de 20) |
+|---:|---:|---:|---:|---:|
+| sem lista | — | 81,9% | — | 8 |
+| 10.000 | 10 | 82,8% | 0,18% | 18 (perde `www2.bancobrasil.com.br`, posição 43.710) |
+| **50.000** | **10** | **83,1%** | **0,65%** | **19** |
+| 50.000 | 5 | 83,1% | 0,55% | 18 (`mail.google.com` vira plataforma) |
+| 50.000 | 3 | 83,1% | 0,49% | 17 |
+
+Cuidados:
+
+- Listas de popularidade contêm domínios suspeitos (na lista usada aqui, a posição 3 era `ezviz7.com`). Por isso o top é limitado e as travas acima existem.
+- A Tranco muda todo dia. Guarde a cópia usada junto com o modelo se precisar reproduzir o resultado.
+
+## 7. Guardar e versionar o modelo
+
+- O `.joblib` guarda a árvore, o modo (`--so-host` ou não), a lista, as métricas, a data do treino e as versões do Anzol e do scikit-learn.
 - **Treine no mesmo ambiente em que vai aplicar.** Um modelo salvo numa versão do scikit-learn pode falhar ou mudar de comportamento em outra. O Anzol avisa quando as versões diferem. Para usar no Mac, rode `anzol treinar` no próprio Mac: leva segundos. Veja com `anzol regras --modelo modelos/anzol.joblib`.
 - `modelos/` está no `.gitignore`. Guarde os modelos fora do repositório (no Colab, a célula D copia para o seu Google Drive).
 - **Segurança:** joblib usa pickle, que executa código ao carregar. Só abra modelos que você treinou ou de origem confiável.
 
-## 7. Retreinar
+## 8. Retreinar
 
 Retreine quando chegarem dados novos ou quando a taxa de acerto cair na prática. Mantenha o mesmo conjunto de teste entre versões para comparar de forma justa, ou fixe `--metricas` e compare os JSON.

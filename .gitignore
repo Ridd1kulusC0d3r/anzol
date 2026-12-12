@@ -8,3 +8,4 @@ build/
 dist/
 modelos/
 data/phiusiil*.csv
+data/tranco*.csv
