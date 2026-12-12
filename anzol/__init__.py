@@ -1,3 +1,3 @@
 """Anzol: triagem de URLs de phishing com árvore de decisão interpretável."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

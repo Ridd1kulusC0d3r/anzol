@@ -95,3 +95,10 @@ def test_cli_csv_sem_linhas_em_branco(tmp_path, capsys):
     capsys.readouterr()
     main(["classificar", "--modelo", str(caminho), "--formato", "csv", "https://a.com", "https://b.com"])
     assert "\r" not in capsys.readouterr().out
+
+
+def test_avisa_versao_diferente_do_sklearn(modelo, tmp_path):
+    modelo.sklearn_versao = "0.0.1"
+    caminho = modelo.salvar(tmp_path / "antigo.joblib")
+    with pytest.warns(UserWarning, match="scikit-learn 0.0.1"):
+        Anzol.carregar(caminho)

@@ -6,6 +6,7 @@ Precisa de scikit-learn, pandas e joblib.
 from __future__ import annotations
 
 import csv
+import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,7 @@ class Anzol:
     metricas: dict = field(default_factory=dict)
     treinado_em: str = ""
     versao: str = __version__
+    sklearn_versao: str = ""
 
     # ---------- aplicação
     def _preparar(self, url: str) -> str:
@@ -89,7 +91,21 @@ class Anzol:
         modelo = joblib.load(Path(caminho))
         if not isinstance(modelo, Anzol):
             raise TypeError(f"{caminho} não é um modelo do Anzol")
+        treinado_com = getattr(modelo, "sklearn_versao", "")
+        atual = _versao_sklearn()
+        if treinado_com and treinado_com != atual:
+            warnings.warn(
+                f"Modelo treinado com scikit-learn {treinado_com}, mas este ambiente tem {atual}. "
+                "Se os resultados parecerem estranhos, retreine aqui com 'anzol treinar'.",
+                stacklevel=2,
+            )
         return modelo
+
+
+def _versao_sklearn() -> str:
+    import sklearn
+
+    return sklearn.__version__
 
 
 def carregar_csv(caminho: Path) -> tuple[list[str], list[str]]:
@@ -139,7 +155,13 @@ def treinar(
         "profundidade": profundidade,
         "modo_host": modo_host,
     }
-    modelo = Anzol(arvore=arvore, modo_host=modo_host, metricas=metricas, treinado_em=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    modelo = Anzol(
+        arvore=arvore,
+        modo_host=modo_host,
+        metricas=metricas,
+        treinado_em=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        sklearn_versao=_versao_sklearn(),
+    )
 
     matriz = confusion_matrix(y_te, pred, labels=classes)
     largura = max(len(c) for c in classes) + 2

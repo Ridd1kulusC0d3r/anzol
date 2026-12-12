@@ -78,6 +78,19 @@ Acurácia no teste: 78.6%
 
 ### Escolher a profundidade
 
+Medido com o PhiUSIIL **completo** (235.795 URLs) e `--so-host`:
+
+| Profundidade | Acurácia | Precisão (phishing) | Recall (phishing) |
+|---:|---:|---:|---:|
+| 4 | 77,8% | 80,5% | 63,6% |
+| **6 (padrão)** | **78,4%** | **80,1%** | **65,9%** |
+| 8 | 79,7% | 85,9% | 63,0% |
+| 10 | 79,8% | 84,5% | 64,6% |
+| 15 | 79,8% | 84,7% | 64,5% |
+
+A acurácia estaciona perto de 80%, e usar as 235 mil URLs em vez de 30 mil quase não muda o resultado. **O limite está nas características léxicas, não no volume de dados.** A profundidade 6 tem o melhor recall e ainda produz regras legíveis.
+
+
 Treine com 3, 4, 6, 8 e 10 e compare os arquivos de métricas. Se o recall de phishing para de subir, ou cai, a árvore começou a **decorar** o treino (overfitting). Árvores rasas (3 ou 4) também são mais fáceis de explicar num relatório.
 
 ```bash
@@ -107,7 +120,8 @@ Como evitar:
 
 ## 6. Guardar e versionar o modelo
 
-- O `.joblib` guarda a árvore, o modo (`--so-host` ou não), as métricas, a data do treino e a versão do Anzol. Veja com `anzol regras --modelo modelos/anzol.joblib`.
+- O `.joblib` guarda a árvore, o modo (`--so-host` ou não), as métricas, a data do treino e as versões do Anzol e do scikit-learn.
+- **Treine no mesmo ambiente em que vai aplicar.** Um modelo salvo numa versão do scikit-learn pode falhar ou mudar de comportamento em outra. O Anzol avisa quando as versões diferem. Para usar no Mac, rode `anzol treinar` no próprio Mac: leva segundos. Veja com `anzol regras --modelo modelos/anzol.joblib`.
 - `modelos/` está no `.gitignore`. Guarde os modelos fora do repositório (no Colab, a célula D copia para o seu Google Drive).
 - **Segurança:** joblib usa pickle, que executa código ao carregar. Só abra modelos que você treinou ou de origem confiável.
 

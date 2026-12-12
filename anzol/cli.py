@@ -85,7 +85,8 @@ def cmd_regras(args) -> int:
 
     modelo = Anzol.carregar(args.modelo)
     print(json.dumps(modelo.metricas, ensure_ascii=False, indent=2))
-    print(f"Treinado em {modelo.treinado_em} com anzol {modelo.versao}\n")
+    sklearn_versao = getattr(modelo, "sklearn_versao", "") or "desconhecida"
+    print(f"Treinado em {modelo.treinado_em} com anzol {modelo.versao} e scikit-learn {sklearn_versao}\n")
     print(modelo.regras())
     return 0
 

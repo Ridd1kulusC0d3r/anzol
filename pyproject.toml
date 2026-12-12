@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anzol"
-version = "0.1.0"
+version = "0.1.1"
 description = "Triagem de URLs de phishing com árvore de decisão interpretável"
 readme = "README.md"
 license = { text = "Apache-2.0" }
