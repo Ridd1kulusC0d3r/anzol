@@ -227,6 +227,9 @@ MARCAS = tuple(
     pancakeswap blockchain kraken bybit spotify tiktok youtube airbnb booking alibaba aliexpress walmart costco
     barclays citibank revolut venmo cashapp sparkasse postbank laposte vodafone movistar""".split()
 ) + ("itau", "caixa", "dhl", "usps", "hsbc")
+# Marcas do governo: legítimas só sob gov.br. "gov-br-beneficio.online" imita; "receita.fazenda.gov.br" não.
+_MARCAS_GOVERNO = ("govbr", "inss", "fgts", "detran", "receita")
+MARCAS += _MARCAS_GOVERNO[:-1]
 _MARCAS_LONGAS = tuple(m for m in MARCAS if len(m) >= 5)
 _VOGAIS = frozenset("aeiou")
 
@@ -335,7 +338,8 @@ def marcas_imitadas(host: str) -> list[str]:
     """Marcas que aparecem no host sem que o nome registrado seja a própria marca."""
     sld = nome_registrado(host)
     plano = host.replace(".", "").replace("-", "")
-    return [m for m in MARCAS if m in plano and m != sld]
+    oficial = host == "gov.br" or host.endswith(".gov.br")
+    return [m for m in MARCAS if m in plano and m != sld and not (oficial and m in _MARCAS_GOVERNO)]
 
 
 def marca_parecida(host: str) -> str:

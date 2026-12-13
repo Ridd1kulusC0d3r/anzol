@@ -81,3 +81,13 @@ def test_marcas_e_typosquatting():
     assert marca_parecida("paypal.com") == "" and marca_parecida("casa.com") == ""
     f = extrair("http://x7k2qz9wpl3m.top/")
     assert f["vogais_sld"] == 0 and f["consoantes_seguidas"] == 3 and f["comprimento_sld"] == 12
+
+
+def test_marcas_do_governo_so_valem_fora_do_gov_br():
+    from anzol.features import marcas_imitadas
+
+    assert marcas_imitadas("conta-gov-br-beneficio.online") == ["govbr"]
+    assert marcas_imitadas("inss-revisao.com") == ["inss"]
+    assert marcas_imitadas("www.gov.br") == []
+    assert marcas_imitadas("receita.fazenda.gov.br") == []
+    assert marcas_imitadas("meu.inss.gov.br") == []

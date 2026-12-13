@@ -44,7 +44,7 @@ URL ─► (opcional) reduzir ao domínio ─► lista Tranco libera? ─ sim �
 | `num_parametros` | Parâmetros na query | Rastreamento da vítima |
 | `punycode` | `xn--` no domínio | Possível homógrafo (`pаypal` com "а" cirílico) |
 | `plataforma` | Host numa plataforma aberta (`github.io`, `wixsite.com`, `blogspot.*`, DNS dinâmico…) | O golpista hospeda de graça sob um nome que parece confiável |
-| `marca_imitada` | Nome de marca no host sem ser o nome registrado (`itau-atualiza.top`) | Autoridade emprestada: o golpe mais comum |
+| `marca_imitada` | Nome de marca no host sem ser o nome registrado (`itau-atualiza.top`). `gov-br`, `inss`, `fgts` e `detran` só são oficiais sob `.gov.br` | Autoridade emprestada: o golpe mais comum |
 | `marca_typo` | Nome registrado a 1 letra de uma marca (2 para nomes longos): `paypa1`, `nubamk` | Typosquatting: o olho lê a marca certa |
 | `comprimento_sld` | Tamanho do nome registrado, sem sufixo | Nomes longos para caber palavras-isca |
 | `vogais_sld` | Proporção de vogais no nome | Nomes gerados têm poucas vogais (`x7k2qz9wpl3m`) |

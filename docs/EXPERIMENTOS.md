@@ -138,6 +138,19 @@ O erro de sanidade que sobrou é `signin.aws.amazon.com`: palavra-isca, marca e 
 - O aumento ensina que `^logi` é comum em legítimas com subdomínio. O modelo compensa com outras colunas, mas o trecho aparece no `explicar` puxando para legítima.
 - `bit.ly` e os outros encurtadores saem como phishing a 99,9%. É de propósito: o destino está escondido.
 
+### v0.3.1: o golpe do "gov-br"
+
+Na validação do notebook, `conta-gov-br-beneficio.online` saiu como **legítima** (56%). Os golpes que usam o nome do governo brasileiro passavam porque "gov.br" não era marca, e os n-gramas `conta` e `^gov` puxam para legítima (há muito `gov` real no treino). A v0.3.1 trata `govbr`, `inss`, `fgts`, `detran` e `receita` como marcas que só são oficiais sob `.gov.br`.
+
+| Host | v0.3.0 | v0.3.1 |
+|---|---|---|
+| conta-gov-br-beneficio.online | legítima 56% | phishing 99% |
+| gov-br-beneficio.online | legítima 80% | phishing 98% |
+| inss-revisao.com | — | phishing 87% |
+| www.gov.br, meu.inss.gov.br | legítima | legítima |
+
+No teste geral e no externo, nada mudou além do ruído (externo 82,3% contra 82,5%), porque o PhiUSIIL e o feed têm poucos golpes desse tipo. É exatamente o caso em que uma regra escrita por quem conhece o golpe local vale mais do que mais dados.
+
 ## 7. O que ainda falta
 
 - Avaliação temporal: treinar com o feed de um mês e testar no seguinte.
