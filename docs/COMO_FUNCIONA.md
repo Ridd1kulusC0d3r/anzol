@@ -7,16 +7,21 @@ URL ─► (opcional) reduzir ao domínio ─► lista Tranco libera? ─ sim �
           --so-host                     anzol/lista.py
                                               │ não
                                               ▼
-                         17 características ─► árvore de decisão ─► classe + confiança (motivo: arvore)
-                         anzol/features.py     anzol/modelo.py        anzol explicar
+   22 características léxicas ─┐
+   anzol/features.py           ├─► gradient boosting ─► phishing / legitima (motivo: boosting)
+   naturalidade + risco do TLD ┤   anzol/modelo.py
+   anzol/contexto.py           │
+   pontuação de n-gramas ──────┘   árvore de apoio ─► regras para o explicar
 ```
 
 1. **Extração** (`anzol/features.py`): com `--so-host`, a URL é antes reduzida ao domínio, sem o `www.` inicial. A URL é analisada como texto com `urllib.parse`, e o domínio registrável vem da **Public Suffix List** embutida no `tldextract` (`login.itau.com.br` → `itau.com.br`). Nenhuma requisição de rede é feita.
-2. **Árvore de decisão** (`scikit-learn`, `DecisionTreeClassifier`): aprende uma sequência de perguntas do tipo "o domínio tem mais de 0,5 hífen?". Usa `class_weight="balanced"` para não favorecer a classe maior.
-3. **Explicação**: `decision_path` devolve os nós visitados, e o Anzol traduz cada um numa frase.
-4. **Lista** (`anzol/lista.py`, opcional): domínios do top 50 mil da Tranco são liberados, menos plataformas abertas, domínios abusados no treino e hosts vistos como phishing. Veja [TREINAMENTO.md](TREINAMENTO.md#6-a-lista-de-domínios-populares).
+2. **Contexto** (`anzol/contexto.py`): duas colunas aprendidas no treino. A **naturalidade** é a probabilidade média de cada trio de letras do nome, num modelo treinado com nomes de sites populares (Tranco top 50 mil). O **risco do TLD** é a fração de phishing de cada TLD no treino, suavizada para TLDs raros.
+3. **N-gramas** (TF-IDF de 2 a 5 caracteres + regressão logística): aprendem pedaços de texto típicos de golpe (`atualiz`, `paypa`, `.top`) sem lista manual. A pontuação entra no boosting como mais uma coluna.
+4. **Gradient boosting** (`HistGradientBoostingClassifier`): combina tudo e decide.
+5. **Árvore de apoio** (`DecisionTreeClassifier`, profundidade 6): treinada nas mesmas colunas, sem os n-gramas. Não decide; dá um caminho de regras legível para o `explicar` e diz se concorda com o boosting. Com `--motor arvore`, ela é quem decide.
+6. **Lista** (`anzol/lista.py`, opcional): libera domínios do top 50 mil da Tranco e um subdomínio curto e limpo, menos plataformas abertas, encurtadores, domínios abusados no treino e hosts vistos como phishing. Veja [TREINAMENTO.md](TREINAMENTO.md#7-a-lista-de-domínios-populares).
 
-Árvores foram escolhidas porque as regras são **legíveis e auditáveis**. Modelos como florestas aleatórias ou redes neurais costumam acertar mais, mas não explicam a decisão.
+**Por que dois modelos?** O boosting acerta uns 5 pontos a mais que a árvore e erra bem menos em golpes novos (ver [EXPERIMENTOS.md](EXPERIMENTOS.md)). Só que ninguém lê 300 árvores. O Anzol mantém a explicação útil juntando três visões: trechos (o que os n-gramas viram), sinais (regras de engenharia social escritas à mão) e a árvore de apoio.
 
 ## Características
 
@@ -39,26 +44,37 @@ URL ─► (opcional) reduzir ao domínio ─► lista Tranco libera? ─ sim �
 | `num_parametros` | Parâmetros na query | Rastreamento da vítima |
 | `punycode` | `xn--` no domínio | Possível homógrafo (`pаypal` com "а" cirílico) |
 | `plataforma` | Host numa plataforma aberta (`github.io`, `wixsite.com`, `blogspot.*`, DNS dinâmico…) | O golpista hospeda de graça sob um nome que parece confiável |
+| `marca_imitada` | Nome de marca no host sem ser o nome registrado (`itau-atualiza.top`) | Autoridade emprestada: o golpe mais comum |
+| `marca_typo` | Nome registrado a 1 letra de uma marca (2 para nomes longos): `paypa1`, `nubamk` | Typosquatting: o olho lê a marca certa |
+| `comprimento_sld` | Tamanho do nome registrado, sem sufixo | Nomes longos para caber palavras-isca |
+| `vogais_sld` | Proporção de vogais no nome | Nomes gerados têm poucas vogais (`x7k2qz9wpl3m`) |
+| `consoantes_seguidas` | Maior sequência de consoantes | Idem |
+| `naturalidade` | Probabilidade do nome num modelo de nomes legítimos | Nomes humanos x nomes gerados por algoritmo |
+| `tld_risco` | Fração de phishing do TLD no treino | Aprende o que `tld_suspeito` adivinha, com números |
+| `ngramas` | Pontuação dos trechos de texto (só no boosting) | Padrões que nenhuma regra manual cobre |
 
-As listas de TLDs, encurtadores, palavras-isca e plataformas ficam no topo de `anzol/features.py`. Edite-as para o seu contexto e retreine.
+As listas de TLDs, encurtadores, palavras-isca, marcas e plataformas ficam no topo de `anzol/features.py`. Edite-as para o seu contexto e retreine.
 
 ## Psicologia da isca
 
 As características capturam truques de engenharia social que o golpista coloca no próprio endereço:
 
-- **Autoridade:** o nome de um banco, do governo ou de uma marca de tecnologia (`gov-br`, `itau`, `microsoft`).
+- **Autoridade:** o nome de um banco, do governo ou de uma marca de tecnologia (`gov-br`, `itau`, `microsoft`). É o sinal `marca_imitada`.
+- **Familiaridade e pressa:** a vítima lê rápido e reconhece a forma da palavra, não cada letra. `paypa1`, `nubamk` e `itauu` exploram isso (`marca_typo`).
 - **Urgência e medo:** `bloqueado`, `pendente`, `expirado`, `atualizar`.
 - **Recompensa:** `premio`, `resgatar`, `liberado`, `beneficio`.
 - **Familiaridade visual:** o domínio verdadeiro aparece à esquerda (`www.google.com@…`, `login.itau.com.br.session-renew.xyz`), onde o olho para de ler.
 - **Confiança emprestada:** a isca mora numa marca que a vítima conhece (`docs.google.com/forms`, `*.sharepoint.com`, redirecionamento de `accounts.google.com`). Por isso a lista nunca libera plataformas nem hosts já abusados.
 
-O Anzol conta alguns desses sinais (palavras-isca, hífens, subdomínios, `@`). Na investigação, use `explicar` para mostrar à vítima ou ao time **qual truque** a URL usava.
+O `explicar` traduz esses sinais em frases ("usa a marca itau fora do domínio oficial (autoridade emprestada)"). Na investigação, use-as para mostrar à vítima ou ao time **qual truque** a URL usava. Isso ajuda a vítima a reconhecer o próximo golpe sem culpa: o endereço foi feito para enganar.
 
 ## Limites conhecidos
 
-- **A lista libera domínios, não páginas.** Redirecionamentos abertos, contas comprometidas e plataformas ainda não catalogadas num domínio popular passam. No teste, 0,65% do phishing passou por ela.
-- **Viés do PhiUSIIL.** Quase nenhuma legítima tem subdomínio, então a árvore sozinha desconfia de `login.`/`accounts.`. A lista compensa só para domínios populares: um banco pequeno com `internetbanking.` fora do top 50 mil ainda pode ser marcado. Ver [EXPERIMENTOS.md](EXPERIMENTOS.md).
+- **Domínio comum, sem subdomínio e sem marca.** É o caso mais difícil: um site comprometido (`anuma.fr`) ou um domínio registrado com nome normal. No teste externo, esse pedaço é onde quase todo o phishing que passa está.
+- **A lista libera domínios, não páginas.** Redirecionamentos abertos, contas comprometidas e plataformas ainda não catalogadas num domínio popular passam. No teste, 0,9% do phishing passou por ela.
+- **Encurtadores** sempre saem como phishing: o destino está escondido. Expanda o link antes de decidir.
+- **Dados de 2022 e de hoje.** O feed muda todo dia; refaça `anzol dados mistura` e retreine com frequência.
 - **Análise só léxica.** Não vê idade do domínio, reputação, certificado nem o conteúdo da página.
 - **Homógrafos sem punycode** (Unicode exibido diretamente) não são detectados.
-- **Palavras-isca em português e inglês.** Outras línguas precisam ser adicionadas.
-- **A confiança não é uma probabilidade calibrada.** É a proporção de exemplos de treino na folha da árvore.
+- **Palavras-isca e marcas** em português e inglês, com marcas globais e brasileiras. Outras línguas e marcas precisam ser adicionadas.
+- **A pontuação não é uma probabilidade calibrada.** Use-a para ordenar a fila.

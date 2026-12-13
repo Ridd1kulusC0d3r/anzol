@@ -11,6 +11,11 @@ com três cuidados:
    plataformas aprendidas.
 3. Hosts exatos vistos como phishing no treino nunca são liberados pela lista.
 
+4. Só o próprio domínio ou um nível de subdomínio curto e "limpo" (login.,
+   accounts., www2.) é liberado. Subdomínios fundos ou aleatórios ficam com o
+   modelo: é o formato típico de uma plataforma que ninguém catalogou ainda.
+5. Encurtadores nunca são liberados.
+
 A lista nunca marca nada como phishing: ela só libera domínios conhecidos.
 """
 
@@ -18,15 +23,23 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import urllib.request
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .features import PLATAFORMAS, dividir_host, em_plataforma
+from .features import ENCURTADORES, PLATAFORMAS, dividir_host, em_plataforma
 
 TRANCO_URL = "https://tranco-list.eu/top-1m.csv.zip"
+_ROTULO_LIMPO = re.compile(r"^[a-z]{1,15}[0-9]?$")
+
+
+def subdominio_limpo(subdominio: str) -> bool:
+    """Vazio, ou um único nível curto só de letras (com no máximo um dígito no fim)."""
+    niveis = [n for n in subdominio.split(".") if n and n != "www"]
+    return not niveis or (len(niveis) == 1 and bool(_ROTULO_LIMPO.match(niveis[0])))
 
 
 def baixar_tranco(destino: Path) -> int:
@@ -74,8 +87,10 @@ class ListaConfiavel:
         """True se o host pertence a um domínio popular e não há sinal de abuso."""
         if not host or host in self.hosts_abusados or em_plataforma(host):
             return False
-        registravel = dividir_host(host)[1]
-        return registravel in self.confiaveis
+        subdominio, registravel = dividir_host(host)
+        if registravel in ENCURTADORES or host in ENCURTADORES:
+            return False
+        return registravel in self.confiaveis and subdominio_limpo(subdominio)
 
 
 def construir_lista(tranco: Path, hosts_treino: list[str], phishing_treino: list[bool], *, top: int = 50000, minimo_abusos: int = 10) -> ListaConfiavel:

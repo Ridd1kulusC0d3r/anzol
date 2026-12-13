@@ -1,13 +1,16 @@
 """Linha de comando do Anzol.
 
 anzol treinar     --csv data/exemplo.csv --saida modelos/anzol.joblib
-anzol treinar     --csv data/phiusiil.csv --so-host --lista data/tranco.csv
+anzol treinar     --csv data/treino.csv --so-host --lista data/tranco.csv   (motor auto vira boosting)
+anzol treinar     --csv data/exemplo.csv --motor arvore
 anzol classificar --modelo modelos/anzol.joblib URL [URL ...]
 anzol classificar --modelo modelos/anzol.joblib --arquivo urls.txt --formato csv
 anzol explicar    --modelo modelos/anzol.joblib URL
 anzol regras      --modelo modelos/anzol.joblib
 anzol dados phiusiil --amostra 30000 --saida data/phiusiil.csv
 anzol dados tranco   --saida data/tranco.csv
+anzol dados feed     --saida data/feed.txt
+anzol dados mistura  --saida data/treino.csv
 anzol features    URL
 """
 
@@ -40,10 +43,15 @@ def _ler_urls(args) -> list[str]:
 def cmd_treinar(args) -> int:
     from .modelo import carregar_csv, treinar
 
-    urls, rotulos = carregar_csv(args.csv)
+    urls, rotulos, fontes = carregar_csv(args.csv, com_fonte=True)
+    if any(f in {"feed", "tranco"} for f in fontes) and not args.so_host:
+        raise ValueError("Este CSV mistura URLs completas com domínios (fontes feed/tranco). Use --so-host.")
     modelo, relatorio = treinar(
         urls,
         rotulos,
+        motor=args.motor,
+        aumento=args.aumento,
+        fontes=fontes,
         profundidade=args.profundidade,
         modo_host=args.so_host,
         tranco=args.lista,
@@ -96,12 +104,22 @@ def cmd_regras(args) -> int:
     modelo = Anzol.carregar(args.modelo)
     print(json.dumps(modelo.metricas, ensure_ascii=False, indent=2))
     sklearn_versao = getattr(modelo, "sklearn_versao", "") or "desconhecida"
-    print(f"Treinado em {modelo.treinado_em} com anzol {modelo.versao} e scikit-learn {sklearn_versao}\n")
+    print(f"Treinado em {modelo.treinado_em} com anzol {modelo.versao} e scikit-learn {sklearn_versao}; motor {modelo.motor}\n")
+    if modelo.motor == "boosting":
+        print("O boosting não tem regras legíveis. Abaixo, a árvore de apoio usada nas explicações:\n")
     print(modelo.regras())
     return 0
 
 
 def cmd_dados(args) -> int:
+    if args.fonte == "feed":
+        from .dados import baixar_feed
+
+        saida = args.saida or Path("data/feed.txt")
+        print(f"{baixar_feed(saida)} domínios de phishing gravados em {saida}")
+        return 0
+    if args.fonte == "mistura":
+        return _mistura(args)
     if args.fonte == "tranco":
         from .lista import baixar_tranco
 
@@ -113,8 +131,29 @@ def cmd_dados(args) -> int:
     from .dados import baixar_phiusiil
 
     saida = args.saida or Path("data/phiusiil.csv")
-    total = baixar_phiusiil(saida, amostra=args.amostra or None)
+    amostra = 30000 if args.amostra is None else args.amostra
+    total = baixar_phiusiil(saida, amostra=amostra or None)
     print(f"{total} URLs gravadas em {saida}")
+    return 0
+
+
+def _mistura(args) -> int:
+    from .dados import baixar_feed, baixar_phiusiil, montar_mistura
+    from .lista import baixar_tranco
+
+    pasta = Path("data")
+    phiusiil, feed, tranco = pasta / "phiusiil_completo.csv", pasta / "feed.txt", pasta / "tranco.csv"
+    for caminho, baixar, nome in (
+        (phiusiil, lambda c: baixar_phiusiil(c, amostra=None), "PhiUSIIL completo"),
+        (feed, baixar_feed, "feed de phishing"),
+        (tranco, baixar_tranco, "lista Tranco"),
+    ):
+        if not caminho.exists():
+            print(f"Baixando {nome} para {caminho}...")
+            baixar(caminho)
+    saida = args.saida or pasta / "treino.csv"
+    contagem = montar_mistura(saida, phiusiil, feed, tranco, n_feed=args.amostra or 100000, n_tranco=args.amostra or 100000)
+    print(f"{sum(contagem.values()):,} linhas em {saida}: " + ", ".join(f"{f} {n:,}" for f, n in contagem.items()))
     return 0
 
 
@@ -135,7 +174,14 @@ def construir_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("treinar", help="treina e salva um modelo a partir de um CSV url,rotulo")
     p.add_argument("--csv", type=Path, default=Path("data/exemplo.csv"))
     p.add_argument("--saida", type=Path, default=MODELO_PADRAO)
+    p.add_argument(
+        "--motor",
+        choices=("auto", "boosting", "arvore"),
+        default="auto",
+        help="auto (padrão): boosting com phishing/legitima e 1.000+ URLs, senão árvore; arvore = só regras legíveis",
+    )
     p.add_argument("--profundidade", type=int, default=6, help="altura máxima da árvore (padrão 6)")
+    p.add_argument("--aumento", type=float, help="fração de domínios legítimos copiados com subdomínios comuns (padrão 0,3 com --so-host)")
     p.add_argument("--so-host", action="store_true", help="usa só o domínio (recomendado para dados reais)")
     p.add_argument("--metricas", type=Path, help="grava as métricas em JSON")
     p.add_argument("--lista", type=Path, help="CSV da Tranco (anzol dados tranco): libera domínios populares")
@@ -166,10 +212,10 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--modelo", type=Path, default=MODELO_PADRAO)
     p.set_defaults(func=cmd_regras)
 
-    p = sub.add_parser("dados", help="baixa o PhiUSIIL (url,rotulo) ou a lista Tranco de domínios populares")
-    p.add_argument("fonte", choices=("phiusiil", "tranco"))
-    p.add_argument("--amostra", type=int, default=30000, help="phiusiil: nº de URLs sorteadas (0 = todas, ~235 mil)")
-    p.add_argument("--saida", type=Path, help="padrão: data/phiusiil.csv ou data/tranco.csv")
+    p = sub.add_parser("dados", help="baixa dados públicos ou monta o CSV de treino com várias fontes")
+    p.add_argument("fonte", choices=("phiusiil", "tranco", "feed", "mistura"))
+    p.add_argument("--amostra", type=int, help="phiusiil: nº de URLs sorteadas (padrão 30000, 0 = todas); mistura: nº do feed e da Tranco (padrão 100000)")
+    p.add_argument("--saida", type=Path, help="padrão: data/phiusiil.csv, data/tranco.csv, data/feed.txt ou data/treino.csv")
     p.set_defaults(func=cmd_dados)
     return parser
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="340" viewBox="0 0 1280 340" role="img" aria-labelledby="t d">
-  <title id="t">Anzol: triagem de URLs de phishing com árvore de decisão</title>
+  <title id="t">Anzol: triagem de URLs de phishing explicável</title>
   <desc id="d">Uma barra de endereço com uma URL de phishing. As partes suspeitas estão marcadas e um anzol fisga a URL. Abaixo, o caminho de decisão termina no veredito phishing.</desc>
   <rect width="1280" height="340" fill="#f3f0e8"/>
   <rect x="0.5" y="0.5" width="1279" height="339" fill="none" stroke="#17150f"/>

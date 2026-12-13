@@ -78,8 +78,69 @@ Vinte endereços legítimos conhecidos (`accounts.google.com`, `login.microsofto
 
 É um teste pequeno e escolhido à mão. Serve para pegar regressões grosseiras, não para medir desempenho.
 
-## 6. O que ainda falta
+## 6. v0.3: do modelo de uma fonte ao boosting multi-fonte
 
-- Legítimas **com subdomínio e caminho** de outra fonte, para a árvore aprender sem depender da lista.
-- Avaliação temporal: treinar com phishing de um mês e testar no seguinte.
+A v0.2 tinha 75% de acerto em phishing **atual** (fora do PhiUSIIL). A v0.3 atacou isso em quatro rodadas, todas medidas com a mesma régua.
+
+**A régua.** Além do teste agrupado por domínio, montei um **teste externo**: 20 mil hosts, metade phishing atual (Phishing.Database e phishing.army, sem nada que esteja no PhiUSIIL) e metade legítima da Tranco **acima da posição 300 mil** (nada que o treino ou a lista tenham visto). E o conjunto de sanidade da seção 5, com 30 legítimas e 20 golpes escritos à mão.
+
+**Rodada 1, só PhiUSIIL.** As 5 características novas (marca imitada, typo, forma do nome) levaram a recall da árvore de 65,8% para 74,9%. O boosting chegou a 87,2% de acerto e os n-gramas sozinhos a 88,2%.
+
+**Rodada 2, teste externo.** As mesmas características subiram a recall, mas derrubaram a precisão: o modelo aprendeu "nome sem marca e sem subdomínio = legítimo" só porque o PhiUSIIL é assim. No pedaço "sem subdomínio", a precisão média (AP) ficou em ~0,5 para **todos** os modelos, o que equivale a chutar. O aumento de dados (seção 3) deixou a sanidade legítima em 30/30.
+
+**Rodada 3, várias fontes.** Treinar com PhiUSIIL + feed atual + Tranco 50 mil a 300 mil resolveu boa parte disso. O boosting passou para precisão externa de 91,2%, e o AP do pedaço sem subdomínio subiu de ~0,5 para 0,77. Tirar `naturalidade` e `tld_risco` piorou **todas** as métricas; elas ficaram.
+
+**Rodada 4, n-gramas empilhados.** A pontuação dos n-gramas entra como coluna, calculada fora da dobra (`cross_val_predict`, 5 dobras), para o boosting não confiar nela mais do que deve. Resultado externo: 85,5% de acerto, P 92,0%, R 77,8%, AP 0,937. Sem subdomínio, o AP foi a 0,823. Sanidade 30/30 + 20/20. A árvore com n-gramas joga 97% da importância nessa coluna e vira uma caixa-preta de um nó só. Por isso ela ficou como **árvore de apoio**, sem os n-gramas, só para explicar.
+
+**Deixar a própria linha de fora.** A naturalidade e o risco do TLD são estatísticas do treino. Sem cuidado, cada linha de treino "vê" a si mesma: um TLD raro com um único phishing ganha risco 100%. No treino, cada linha desconta a própria contagem (*leave-one-out*). Sem isso, o boosting do exemplo de 110 linhas chamava `www.itau.com.br` de phishing.
+
+### A lista vazava pela porta dos fundos
+
+Com o modelo multi-fonte, a lista da v0.2 (já sem encurtadores) deixava passar **3,1%** do phishing do teste. Eram plataformas não catalogadas dentro do top 50 mil: `infura-ipfs.io`, `filesusr.com`, `myhuaweicloud.com`, `app.link`, `cloudfunctions.net`, `beget.tech`… Comparei cinco variantes sobre o mesmo boosting:
+
+| Variante | Regra | Acerto no teste | Recall | Acerto externo | Sanidade legítima |
+|---|---|---|---|---|---|
+| V0 | Sem lista | 88,9% | 82,6% | 82,6% | 22/30 |
+| V1 | Lista da v0.2, sem encurtadores | 87,6% | 79,9% | 81,8% | 30/30 |
+| V2 | V1, mas não libera se o boosting der ≥ 0,9 | 88,9% | 82,4% | 82,6% | 25/30 |
+| **V3** | **V1, só o domínio ou um subdomínio curto e limpo** | **88,7%** | **82,0%** | **82,5%** | **29/30** |
+| V4 | V2 e V3 juntas | 88,9% | 82,5% | 82,6% | 25/30 |
+
+Sem lista (V0), o boosting erra 8 das 30 legítimas da sanidade, como `accounts.google.com` e `login.microsoftonline.com`. A lista existe para isso. A V3 ficou: recupera quase todo o recall que a V1 perdia, mantém 29/30 na sanidade e continua sendo uma regra que se explica numa frase. O vazamento caiu de 3,1% para 0,90%. O phishing quase sempre usa subdomínios longos, com hífens ou números (`secure-login-8812.myhuaweicloud.com`), enquanto `mail.google.com` e `portal.unicamp.br` continuam liberados. A V2 e a V4 dependem da pontuação, e foi exatamente ela que errou as legítimas de sanidade.
+
+### Resultado final, sem maquiagem
+
+Teste agrupado por domínio, 435.795 linhas no total:
+
+| Modelo | Acerto | Precisão | Recall | PR-AUC |
+|---|---|---|---|---|
+| Boosting, sem lista | 89,0% | 96,4% | 82,6% | 0,963 |
+| Árvore de apoio | 84,2% | 91,0% | 78,3% | — |
+| **Boosting + lista** | **88,7%** | **96,4%** | **82,0%** | 0,960 |
+
+Por fonte: o feed atual tem recall de 85,4%; o PhiUSIIL 88,2% de acerto; a Tranco 94,2% de acerto.
+
+Teste externo e sanidade, os mesmos para os três:
+
+| Modelo | Acerto externo | Precisão | Recall | Sanidade legítima | Sanidade golpe |
+|---|---|---|---|---|---|
+| v0.2 (árvore) | 75,2% | 80,5% | 66,4% | 26/30 | 15/20 |
+| v0.3 `--motor arvore` | 73,8% | 78,7% | 65,4% | 30/30 | 19/20 |
+| **v0.3 boosting** | **82,5%** | **90,5%** | **72,5%** | 29/30 | 20/20 |
+
+O erro de sanidade que sobrou é `signin.aws.amazon.com`: palavra-isca, marca e subdomínio, tudo num site real.
+
+### Ressalvas
+
+- O feed tem ruído: sites comprometidos (como `anuma.fr`) são legítimos no nome e phishing no conteúdo. Nenhum modelo léxico resolve isso.
+- A Tranco 50 mil a 300 mil não é "legítima" com certeza, é só popular. Um pouco de lixo entra rotulado como legítimo.
+- A lista de plataformas manual ainda foi montada olhando exemplos do PhiUSIIL (seção 4).
+- O aumento ensina que `^logi` é comum em legítimas com subdomínio. O modelo compensa com outras colunas, mas o trecho aparece no `explicar` puxando para legítima.
+- `bit.ly` e os outros encurtadores saem como phishing a 99,9%. É de propósito: o destino está escondido.
+
+## 7. O que ainda falta
+
+- Avaliação temporal: treinar com o feed de um mês e testar no seguinte.
 - Características que não são léxicas (idade do domínio, certificado), mantendo a regra de nunca acessar a URL de phishing.
+- Calibrar a pontuação (isotônica) para ela virar probabilidade.
+- Mais marcas regionais e palavras-isca em espanhol.

@@ -70,3 +70,14 @@ def test_dominio_registravel_e_plataforma():
     assert extrair("https://golpe.blogspot.com.br/")["plataforma"] == 1
     assert extrair("https://github.com/")["plataforma"] == 0
     assert em_plataforma("sites.google.com") and not em_plataforma("mail.google.com")
+
+
+def test_marcas_e_typosquatting():
+    from anzol.features import marca_parecida, marcas_imitadas
+
+    assert marcas_imitadas("itau-atualiza.top") == ["itau"]
+    assert marcas_imitadas("itau.com.br") == [] and marcas_imitadas("login.itau.com.br") == []
+    assert marca_parecida("paypa1.com") == "paypal" and marca_parecida("nubamk.com") == "nubank"
+    assert marca_parecida("paypal.com") == "" and marca_parecida("casa.com") == ""
+    f = extrair("http://x7k2qz9wpl3m.top/")
+    assert f["vogais_sld"] == 0 and f["consoantes_seguidas"] == 3 and f["comprimento_sld"] == 12

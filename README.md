@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/anzol-banner.svg" alt="Anzol: triagem de URLs de phishing com árvore de decisão" width="100%">
+  <img src="assets/anzol-banner.svg" alt="Anzol: triagem de URLs de phishing explicável" width="100%">
 </p>
 
 <p align="center">
@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/an%C3%A1lise-l%C3%A9xica-4a463c?style=flat-square&labelColor=17150f" alt="Análise léxica">
 </p>
 
-**Reconhece a isca antes da mordida.** O Anzol classifica URLs como `phishing` ou `legitima` com uma árvore de decisão que **mostra as próprias regras**, somada a uma lista de domínios populares que **só libera, nunca acusa**. Ele lê só o texto da URL e nunca acessa o site, por isso pode triar feeds de phishing ativos com segurança.
+**Reconhece a isca antes da mordida.** O Anzol classifica URLs como `phishing` ou `legitima` e **explica cada decisão**: quais trechos do endereço pesaram, que truque de engenharia social aparece (marca imitada, typosquatting, nome gerado) e o caminho de uma árvore de regras legíveis. Ele lê só o texto da URL e nunca acessa o site, por isso pode triar feeds de phishing ativos com segurança.
 
 [Abrir no Colab](https://colab.research.google.com/github/Ridd1kulusC0d3r/anzol/blob/main/notebooks/Anzol_Colab.ipynb) · [Treinamento](docs/TREINAMENTO.md) · [Aplicação](docs/APLICACAO.md) · [Como funciona](docs/COMO_FUNCIONA.md) · [Experimentos](docs/EXPERIMENTOS.md) · [Identidade visual](docs/IDENTIDADE.md)
 
@@ -18,10 +18,10 @@
 | Quero… | Começar por | Precisa de |
 |---|---|---|
 | Testar sem instalar nada | [Notebook no Colab](https://colab.research.google.com/github/Ridd1kulusC0d3r/anzol/blob/main/notebooks/Anzol_Colab.ipynb) | Conta Google |
-| Treinar um modelo com dados reais | [docs/TREINAMENTO.md](docs/TREINAMENTO.md) | Python 3.10+ |
+| Treinar o modelo completo | [docs/TREINAMENTO.md](docs/TREINAMENTO.md) | Python 3.10+, ~5 min |
 | Classificar URLs com um modelo pronto | [docs/APLICACAO.md](docs/APLICACAO.md) | Um `.joblib` treinado |
 | Entender cada característica e os limites | [docs/COMO_FUNCIONA.md](docs/COMO_FUNCIONA.md) | — |
-| Ver como as escolhas foram medidas | [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md) | — |
+| Ver como cada escolha foi medida | [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md) | — |
 
 ## Comece em um minuto
 
@@ -29,59 +29,83 @@
 git clone https://github.com/Ridd1kulusC0d3r/anzol.git
 cd anzol
 python -m pip install -e .
-anzol treinar                                   # treina com data/exemplo.csv e salva modelos/anzol.joblib
+anzol treinar                                   # 110 URLs de exemplo (pequeno demais para boosting: usa a árvore)
 anzol classificar "https://itau-seguranca-atualizar.top/login" "https://www.itau.com.br/"
-anzol explicar "https://itau-seguranca-atualizar.top/login"
+```
+
+## Modelo completo
+
+```bash
+anzol dados mistura                              # PhiUSIIL + phishing ativo hoje + Tranco -> data/treino.csv
+anzol treinar --csv data/treino.csv --so-host --lista data/tranco.csv \
+  --saida modelos/anzol.joblib --metricas modelos/metricas.json
+anzol explicar --modelo modelos/anzol.joblib "https://paypa1.com/signin"
 ```
 
 ```text
-[phishing    100% arvore] https://itau-seguranca-atualizar.top/login
-[legitima    100% arvore] https://www.itau.com.br/
+[phishing    100% boosting] https://itau-atualiza-cadastro.online/
+[phishing     75% boosting] https://paypa1.com/signin
+[legitima    100% lista ] https://internetbanking.caixa.gov.br/
+[phishing    100% boosting] https://bafkreifjrobgs2nz.ipfs.dweb.link/
 
-https://itau-seguranca-atualizar.top/login
-  num_hifens_host = 2 > 0.50  (hífens no domínio)
-  comprimento_caminho = 6 <= 24.50  (tamanho do caminho após o domínio)
-  => árvore: phishing (100%)
+https://paypa1.com/signin
+  pontuação de phishing (boosting): 75%  [limiar 50%]
+  trechos que mais pesaram: "payp" +0.78  "paypa" +0.75  "aypa" +0.58  "^payp" +0.52  "ayp" +0.48
+  sinais: 'paypa1' está a poucas letras de 'paypal' (typosquatting)
+  árvore de apoio: ...
+  árvore de apoio: phishing (52%), concorda com boosting
+  => phishing (75%, motivo: boosting)
 ```
 
-## Treinar com dados reais
+### Resultados
 
-```bash
-anzol dados phiusiil --amostra 0 --saida data/phiusiil_completo.csv   # 235 mil URLs
-anzol dados tranco --saida data/tranco.csv                            # domínios populares
-anzol treinar --csv data/phiusiil_completo.csv --so-host --lista data/tranco.csv \
-  --saida modelos/anzol.joblib --metricas modelos/metricas.json
+Treino com 436 mil domínios de três fontes; teste com **domínios que o modelo nunca viu** (divisão por domínio registrável).
+
+| Teste | Acurácia | Precisão (phishing) | Recall (phishing) |
+|---|---:|---:|---:|
+| 127 mil domínios separados para teste | **88,7%** | **96,4%** | **82,0%** |
+| ↳ só golpes atuais (feed de hoje) | — | 100% | 85,4% |
+| 20 mil domínios externos¹ — v0.3 boosting | **82,5%** | **90,5%** | **72,5%** |
+| 20 mil domínios externos¹ — v0.2 (árvore, só PhiUSIIL) | 75,2% | 80,5% | 66,4% |
+
+¹ Phishing ativo e sites legítimos da Tranco (posições 300 mil a 1 milhão), de domínios fora de qualquer dado de treino. É o teste mais difícil e o mais parecido com o uso real.
+
+Num conjunto de sanidade com 30 sites legítimos conhecidos (`accounts.google.com`, `internetbanking.caixa.gov.br`, `portal.unicamp.br`…) e 20 iscas no estilo brasileiro, o v0.3 acerta **29 legítimas e as 20 iscas**; o v0.2 acertava 26 e 15. A história completa, com o que deu errado no caminho, está em [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md).
+
+## Como decide
+
+```text
+URL ─► domínio (--so-host) ─► lista Tranco libera? ── sim ─► legitima (motivo: lista)
+                                     │ não
+                                     ▼
+              22 características + naturalidade + risco do TLD + n-gramas
+                                     ▼
+                    gradient boosting ─► phishing / legitima (motivo: boosting)
+                    árvore de apoio   ─► regras legíveis para o explicar
 ```
 
-| Modo (teste: 25% do PhiUSIIL) | Acurácia | Precisão (phishing) | Recall (phishing) | Login reais certos¹ |
-|---|---:|---:|---:|---:|
-| URL completa (30 mil URLs) | 99,5% | 99,9% | 98,8% | ❌ erra até `www.itau.com.br/` |
-| `--so-host`, só árvore | 81,9% | 89,0% | 65,8% | 8 de 20 |
-| `--so-host` + lista Tranco (**recomendado**) | **83,1%** | **93,1%** | **65,3%** | **19 de 20** |
-
-¹ 20 endereços legítimos conhecidos, a maioria com subdomínio de login: `accounts.google.com`, `login.microsoftonline.com`, `www2.bancobrasil.com.br`, `internetbanking.caixa.gov.br`… A lista ficou de fora só em `accounts.google.com`, que o próprio PhiUSIIL traz como isca (redirecionamento aberto). Detalhes em [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md).
-
-- Com a URL completa, a acurácia é alta porque o modelo aprende **atalhos do dataset**: no PhiUSIIL, todas as URLs legítimas usam HTTPS, não têm caminho e começam com `www.`. `--so-host` olha só o domínio. Veja [a armadilha do atalho](docs/TREINAMENTO.md#5-a-armadilha-do-atalho).
-- Só a árvore ainda desconfia de qualquer subdomínio, porque o PhiUSIIL quase não tem legítimas com subdomínio. A lista Tranco corrige isso, mas **nunca** libera plataformas abertas (`github.io`, `wixsite.com`, `sharepoint.com`…), domínios que o treino mostrou abusados nem hosts já vistos como phishing. O preço medido: **0,65% do phishing do teste passa pela lista**.
+- **Motor `boosting`** (padrão com 1.000+ URLs rotuladas `phishing`/`legitima`): acerta mais e explica com trechos, sinais e a árvore de apoio.
+- **Motor `arvore`** (`--motor arvore`, padrão em dados pequenos ou com outros rótulos): só regras legíveis, para quem precisa auditar cada passo.
+- **Lista Tranco** (`--lista`): só libera domínios populares e um subdomínio curto e limpo; nunca plataformas abertas, encurtadores, domínios abusados no treino nem subdomínios aleatórios. **Nunca acusa.**
 
 ## Comandos
 
 | Comando | Faz |
 |---|---|
-| `anzol treinar` | Treina a partir de um CSV `url,rotulo`, mostra métricas e regras e salva o modelo |
-| `anzol classificar` | Aplica um modelo a URLs (argumentos, `--arquivo` ou stdin). Saída em `tabela`, `csv` ou `json`, com o **motivo** (`arvore` ou `lista`) |
-| `anzol explicar` | Mostra o caminho de decisão de cada URL |
-| `anzol regras` | Mostra as métricas e as regras de um modelo salvo |
-| `anzol features` | Mostra as 17 características extraídas de uma URL (não precisa de modelo) |
-| `anzol dados phiusiil` | Baixa o dataset público e converte para `url,rotulo` |
-| `anzol dados tranco` | Baixa a lista Tranco de domínios populares para `--lista` |
+| `anzol treinar` | Treina a partir de um CSV `url,rotulo[,fonte]`, mostra métricas (por fonte, se houver) e salva o modelo |
+| `anzol classificar` | Aplica um modelo a URLs (argumentos, `--arquivo` ou stdin). Saída em `tabela`, `csv` ou `json`, com o **motivo** |
+| `anzol explicar` | Pontuação, trechos que pesaram, sinais de isca, caminho da árvore e decisão |
+| `anzol regras` | Métricas e regras (da árvore ou da árvore de apoio) de um modelo salvo |
+| `anzol features` | As 22 características léxicas de uma URL (não precisa de modelo) |
+| `anzol dados mistura` | Baixa as três fontes e monta `data/treino.csv` |
+| `anzol dados phiusiil` / `tranco` / `feed` | Baixa cada fonte separadamente |
 
 ## O que o Anzol é, e o que não é
 
 - **É** uma triagem: ordena o que um analista deve olhar primeiro e explica o porquê.
-- **Não é** um bloqueador. No modo honesto, cerca de 1 em cada 3 URLs de phishing passa. Combine com reputação, idade do domínio e análise de conteúdo.
-- **A lista não é selo de confiança.** Um domínio popular pode ser comprometido ou ter um redirecionamento aberto. Ela só diz "este domínio é muito visitado e não apareceu abusado no treino".
-- **Não acessa** as URLs. Uma isca que imita bem um domínio legítimo, sem hífens, dígitos ou TLD suspeito, engana a análise léxica.
+- **Não é** um bloqueador. No teste externo, cerca de 1 em cada 4 golpes passa, sobretudo os de **domínio com nome comum e sem subdomínio** (sites comprometidos, nomes registrados que não imitam marca). Combine com reputação, idade do domínio e análise de conteúdo.
+- **A lista não é selo de confiança.** Um domínio popular pode ser comprometido ou ter um redirecionamento aberto.
+- **Não acessa** as URLs. O feed de phishing é baixado como texto e nunca visitado.
 - `modelos/*.joblib` usa pickle: **só carregue modelos que você treinou** ou de origem confiável.
 
 ## Qualidade
@@ -92,10 +116,10 @@ python -m pytest
 ruff check .
 ```
 
-O CI roda os testes em Python 3.10, 3.12 e 3.13. Os testes usam o dataset de exemplo e não dependem de rede.
+O CI roda os testes em Python 3.10, 3.12 e 3.13. Os testes usam dados de exemplo e sintéticos e não dependem de rede.
 
 ## Dados e licença
 
-Código sob [Apache-2.0](LICENSE). As URLs de phishing de `data/exemplo.csv` são **sintéticas**, criadas para estudo. As legítimas são endereços públicos conhecidos. O [PhiUSIIL Phishing URL Dataset](https://archive.ics.uci.edu/dataset/967) (CC BY 4.0) e a [lista Tranco](https://tranco-list.eu/) são baixados sob demanda e não são versionados aqui.
+Código sob [Apache-2.0](LICENSE). As URLs de phishing de `data/exemplo.csv` são **sintéticas**, criadas para estudo. Baixados sob demanda e não versionados aqui: [PhiUSIIL Phishing URL Dataset](https://archive.ics.uci.edu/dataset/967) (CC BY 4.0), [Phishing.Database](https://github.com/mitchellkrogza/Phishing.Database) (MIT) e a [lista Tranco](https://tranco-list.eu/).
 
 Parte da mesma família de projetos do [LLmInjection](https://github.com/Ridd1kulusC0d3r/LLmInjection), cuja identidade visual o Anzol segue.

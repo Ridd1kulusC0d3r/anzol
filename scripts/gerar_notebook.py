@@ -25,15 +25,16 @@ md(f"""
 
 # Anzol no Colab: treinar e aplicar
 
-Triagem de URLs de phishing com uma **árvore de decisão** que mostra as próprias regras. O Anzol lê **só o texto da URL**
-e nunca acessa o site.
+Triagem de URLs de phishing que **explica cada decisão**: gradient boosting com n-gramas de caracteres, uma árvore de
+apoio com regras legíveis e sinais de engenharia social (marca imitada, typosquatting, nome gerado). O Anzol lê
+**só o texto da URL** e nunca acessa o site.
 
 | Parte | O que você faz | Tempo |
 |---|---|---|
 | **A. Preparar** | Instalar o Anzol | ~1 min |
 | **B. Primeiro treino** | Dataset de exemplo (110 URLs) e leitura das regras | segundos |
-| **C. Dados reais** | PhiUSIIL (235 mil URLs) e a armadilha do atalho | ~1 min |
-| **D. Modelo final** | Dataset completo + lista Tranco, salvar no Google Drive | ~2 min |
+| **C. Dados reais** | PhiUSIIL (30 mil URLs) e a armadilha do atalho | ~1 min |
+| **D. Modelo final** | Três fontes (436 mil domínios) + lista Tranco, salvar no Google Drive | ~5 min |
 | **E. Aplicar** | Classificar uma URL, uma lista ou um arquivo e explicar cada decisão | segundos |
 | **F. Seus dados** | Treinar com o seu próprio CSV | — |
 
@@ -76,7 +77,7 @@ Sorteamos 30 mil para o treino ficar rápido. Use `--amostra 0` para baixar toda
 """)
 code("!anzol dados phiusiil --amostra 30000 --saida data/phiusiil.csv")
 code("""
-!anzol treinar --csv data/phiusiil.csv --saida modelos/url_completa.joblib | head -n 3
+!anzol treinar --csv data/phiusiil.csv --motor arvore --saida modelos/url_completa.joblib | sed -n 5p
 !anzol classificar --modelo modelos/url_completa.joblib \\
   "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/" "https://github.com/login"
 """)
@@ -101,31 +102,39 @@ basta para ela errar, e `github.com` (sem `www.`) também cai.
 """)
 
 md("""
-## D. Modelo final: só o domínio, dataset completo e lista Tranco
-`--so-host` descarta esquema, caminho, parâmetros e o `www.` inicial. A acurácia cai, mas agora é **honesta**.
+## D. Modelo final: três fontes, boosting e lista Tranco
+O PhiUSIIL sozinho tem dois problemas: é de 2022 e quase não tem sites legítimos com subdomínio. O modelo final
+aprende com **três fontes**, só com o domínio (`--so-host`):
 
-Só a árvore ainda erra um tipo de site: **subdomínios de login reais** (`accounts.google.com`, `login.microsoftonline.com`,
-`www2.bancobrasil.com.br`). No PhiUSIIL quase nenhuma URL legítima tem subdomínio, então a árvore desconfia deles.
-Por isso o modelo final usa também a **lista Tranco** de domínios populares, com três travas:
+| Fonte | O que entra | Por quê |
+|---|---|---|
+| `phiusiil` | 235 mil URLs (2022) | Base rotulada, legítimas e phishing |
+| `feed` | 100 mil domínios de phishing **ativos hoje** (Phishing.Database) | Golpes atuais: `pages.dev`, IPFS, DNS dinâmico |
+| `tranco` | 100 mil legítimas das posições 50 mil a 300 mil da Tranco | Sites comuns que o PhiUSIIL não tem |
 
-1. plataformas abertas (`github.io`, `wixsite.com`, `sharepoint.com`...) nunca são liberadas;
-2. domínios com 10 ou mais subdomínios de phishing **no treino** viram plataformas aprendidas;
-3. hosts exatos vistos como phishing no treino nunca são liberados.
+No treino, o Anzol ainda:
+- **copia 30% dos domínios legítimos com subdomínios comuns** (`login.`, `portal.`, `cliente.`), para não aprender
+  "subdomínio = golpe";
+- **separa treino e teste por domínio**: um domínio nunca aparece dos dois lados, então o teste mede golpes *novos*;
+- calcula a **naturalidade** dos nomes e o **risco de cada TLD** sem deixar cada linha de treino ver o próprio rótulo.
 
-A lista **só libera**, nunca acusa. Para aprender bem as plataformas abusadas, este passo usa as **235 mil URLs**.
+A **lista Tranco** só libera o domínio popular ou um subdomínio curto e limpo (`accounts.`, `www2.`). Nunca libera
+plataformas abertas, encurtadores, domínios abusados no treino nem subdomínios aleatórios.
 """)
 code("""
-!anzol dados phiusiil --amostra 0 --saida data/phiusiil_completo.csv
-!anzol dados tranco --saida data/tranco.csv
+!anzol dados mistura     # baixa PhiUSIIL completo, feed e Tranco (data/) e grava data/treino.csv
 """)
 code("""
-!anzol treinar --csv data/phiusiil_completo.csv --so-host --lista data/tranco.csv \\
-  --saida modelos/anzol.joblib --metricas modelos/metricas.json | head -n 45
+!anzol treinar --csv data/treino.csv --so-host --lista data/tranco.csv \\
+  --saida modelos/anzol.joblib --metricas modelos/metricas.json | head -n 22
 """)
 md("""
-**O que conferir no relatório:** a acurácia "só árvore", a de "árvore + lista" e, principalmente, o
-**phishing liberado por engano** (perto de 0,7% do phishing do teste). Esse é o preço da lista: ela tira os falsos
-alarmes dos sites de login verdadeiros, mas o custo não é zero.
+**O que conferir no relatório**
+- `boosting (sem lista)` e `boosting + lista`: acurácia, **precisão** (quando acusa, acerta?) e **recall** (quantos
+  golpes pegou). Perto de 89%, 96% e 82%.
+- `árvore de apoio`: a árvore legível, uns 5 pontos atrás. É ela que aparece no `explicar`.
+- **Phishing liberado por engano** pela lista (perto de 1%) e as linhas **por fonte**: o recall no `feed` mostra
+  como o modelo se sai com golpes atuais.
 """)
 code("""
 # Opcional: guardar o modelo no seu Google Drive para usar depois (ou no Mac)
@@ -137,18 +146,19 @@ drive.mount('/content/drive')
 
 md("""
 ## E. Aplicar
-O modelo salvo lembra se foi treinado com `--so-host` e guarda a lista; aplica tudo sozinho.
+O modelo salvo guarda tudo (modo, contexto, n-gramas, lista) e aplica sozinho.
 
 **Colunas da saída**
-- **motivo**: `arvore` (regras aprendidas) ou `lista` (domínio popular da Tranco, sem sinal de abuso).
-- **confiança**: na árvore, é a proporção de exemplos de treino daquela classe na folha. Trate abaixo de 70% como
-  "revisar manualmente". Quando o motivo é `lista`, a confiança é sempre 100%: não é uma probabilidade.
+- **motivo**: `boosting` (o modelo), `arvore` (modelos treinados com `--motor arvore`) ou `lista` (domínio popular
+  da Tranco, sem sinal de abuso).
+- **confiança**: no boosting, a pontuação do modelo para a classe escolhida. Trate abaixo de 70% como "revisar
+  manualmente". Quando o motivo é `lista`, é sempre 100% e não é uma probabilidade.
 """)
 code("""
 !anzol classificar --modelo modelos/anzol.joblib \\
-  "https://golpe-itau-seguranca.xyz/" "https://www.itau.com.br/" "https://github.com/login" \\
-  "https://accounts.google.com/" "https://www2.bancobrasil.com.br/aapf/login.html" \\
-  "https://service-mitld.firebaseapp.com/" "https://office365-signin.github.io/" "https://bit.ly/abc"
+  "https://itau-atualiza-cadastro.online/" "https://paypa1.com/signin" "https://www.itau.com.br/" \\
+  "https://internetbanking.caixa.gov.br/" "https://portal.unicamp.br/" "https://correios-rastreio-taxa.com/" \\
+  "https://bafkreifjrobgs2nz.ipfs.dweb.link/" "https://office365-signin.github.io/"
 """)
 code("""
 # Uma lista inteira: uma URL por linha, linhas com # são ignoradas
@@ -161,17 +171,22 @@ http://x7k2qz9wpl3m.top/a/b/c/login
 open('urls.txt', 'w').write(urls)
 !anzol classificar --modelo modelos/anzol.joblib --arquivo urls.txt --formato csv | tee resultado.csv
 """)
+md("""
+`explicar` mostra, para cada URL: a **pontuação**, os **trechos** do endereço que mais pesaram (`^` = começo, `$` = fim),
+os **sinais** de engenharia social, o caminho da **árvore de apoio** (e se ela concorda) e a decisão final.
+""")
 code("!anzol explicar --modelo modelos/anzol.joblib --arquivo urls.txt")
 code("""
 # Também dá para usar direto no Python
 from anzol.modelo import Anzol
 modelo = Anzol.carregar('modelos/anzol.joblib')
-pd.DataFrame(modelo.classificar(['https://bit.ly/abc', 'https://github.com/login']))
+pd.DataFrame(modelo.classificar(['https://paypa1.com/signin', 'https://github.com/login']))
 """)
 
 md("""
 ## F. Seus dados
-O CSV precisa das colunas `url,rotulo`. O rótulo pode ser qualquer texto (`phishing`/`legitima`, `alto`/`baixo`…).
+O CSV precisa das colunas `url,rotulo` (e, se quiser métricas separadas, `fonte`). Com os rótulos
+`phishing`/`legitima` e 1.000 linhas ou mais, o motor é o boosting; com outros rótulos, a árvore.
 Para enviar um `.txt` de URLs a classificar, use a mesma célula e troque o comando por `classificar --arquivo`.
 """)
 code("""
@@ -184,9 +199,9 @@ nome = next(iter(enviado))
 
 md("""
 ### Próximos passos
-- Variar `--profundidade` (3 a 10) e comparar `metricas.json`: árvores fundas demais **decoram** o treino.
-- Juntar fontes: feeds de phishing (OpenPhish, PhishTank) e URLs legítimas **com subdomínio**, que faltam no PhiUSIIL.
-- Variar `--lista-top` (10 mil a 100 mil) e `--lista-abusos` e observar o "phishing liberado por engano".
+- Comparar `--motor arvore` e `--motor boosting` no mesmo `treino.csv`.
+- Rodar `anzol dados mistura` de novo daqui a um mês e ver se o recall no `feed` se mantém (o golpe muda).
+- Ler [docs/EXPERIMENTOS.md](https://github.com/Ridd1kulusC0d3r/anzol/blob/main/docs/EXPERIMENTOS.md): como cada escolha foi medida.
 - Ler [docs/TREINAMENTO.md](https://github.com/Ridd1kulusC0d3r/anzol/blob/main/docs/TREINAMENTO.md) e [docs/APLICACAO.md](https://github.com/Ridd1kulusC0d3r/anzol/blob/main/docs/APLICACAO.md).
 """)
 

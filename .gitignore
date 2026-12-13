@@ -9,3 +9,5 @@ dist/
 modelos/
 data/phiusiil*.csv
 data/tranco*.csv
+data/feed.txt
+data/treino.csv

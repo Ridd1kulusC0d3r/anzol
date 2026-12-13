@@ -82,6 +82,17 @@ ENCURTADORES = frozenset(
         "shorturl.at",
         "rb.gy",
         "tiny.cc",
+        "t.ly",
+        "bit.do",
+        "cutt.us",
+        "s.id",
+        "app.link",
+        "linktr.ee",
+        "lnkd.in",
+        "buff.ly",
+        "qrco.de",
+        "v.gd",
+        "x.gd",
     }
 )
 
@@ -206,6 +217,19 @@ PLATAFORMAS = frozenset(
 # Famílias com um domínio por país (blogspot.com.br, blogspot.de, webnode.es...).
 FAMILIAS_PLATAFORMA = frozenset({"blogspot", "webnode", "jimdo", "wixsite", "weebly"})
 
+# Marcas mais imitadas em iscas (globais e brasileiras). Só nomes com 5 letras
+# ou mais: "inter", "caixa" curtos demais geram falso positivo como substring.
+MARCAS = tuple(
+    """paypal apple icloud microsoft office365 outlook hotmail google gmail facebook instagram whatsapp netflix amazon
+    ebay fedex coinbase binance metamask steam roblox linkedin adobe dropbox docusign chase wellsfargo bankofamerica
+    bradesco santander nubank bancobrasil mercadolivre mercadopago correios receita serasa picpay magalu
+    americanas shopee sicredi sicoob c6bank yahoo verizon telegram discord twitter trezor ledger uniswap opensea
+    pancakeswap blockchain kraken bybit spotify tiktok youtube airbnb booking alibaba aliexpress walmart costco
+    barclays citibank revolut venmo cashapp sparkasse postbank laposte vodafone movistar""".split()
+) + ("itau", "caixa", "dhl", "usps", "hsbc")
+_MARCAS_LONGAS = tuple(m for m in MARCAS if len(m) >= 5)
+_VOGAIS = frozenset("aeiou")
+
 # Nome da característica -> descrição usada em relatórios e no "explicar".
 DESCRICOES = {
     "comprimento_url": "tamanho total da URL",
@@ -225,6 +249,11 @@ DESCRICOES = {
     "num_parametros": "parâmetros na query string",
     "punycode": "punycode xn-- (possível homógrafo)",
     "plataforma": "hospedado em plataforma aberta (github.io, wixsite...)",
+    "marca_imitada": "nome de marca conhecida fora do domínio oficial dela",
+    "marca_typo": "domínio a 1 ou 2 letras de uma marca (typosquatting)",
+    "comprimento_sld": "tamanho do nome registrado (sem sufixo)",
+    "vogais_sld": "proporção de vogais no nome registrado",
+    "consoantes_seguidas": "maior sequência de consoantes no nome registrado",
 }
 FEATURES = tuple(DESCRICOES)
 
@@ -281,6 +310,45 @@ def em_plataforma(host: str, plataformas=PLATAFORMAS) -> bool:
     return bool(registravel) and registravel.split(".")[0] in FAMILIAS_PLATAFORMA
 
 
+def _distancia(a: str, b: str, limite: int) -> int:
+    """Distância de edição (Levenshtein), parando cedo acima do limite."""
+    if abs(len(a) - len(b)) > limite:
+        return limite + 1
+    anterior = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        atual = [i]
+        for j, cb in enumerate(b, 1):
+            atual.append(min(anterior[j] + 1, atual[j - 1] + 1, anterior[j - 1] + (ca != cb)))
+        if min(atual) > limite:
+            return limite + 1
+        anterior = atual
+    return anterior[-1]
+
+
+def nome_registrado(host: str) -> str:
+    """Parte do domínio registrável antes do sufixo: login.itau.com.br -> itau."""
+    registravel = dividir_host(host)[1]
+    return (registravel or host).split(".")[0]
+
+
+def marcas_imitadas(host: str) -> list[str]:
+    """Marcas que aparecem no host sem que o nome registrado seja a própria marca."""
+    sld = nome_registrado(host)
+    plano = host.replace(".", "").replace("-", "")
+    return [m for m in MARCAS if m in plano and m != sld]
+
+
+def marca_parecida(host: str) -> str:
+    """Marca da qual o nome registrado está a 1 letra (2 para nomes longos), sem ser igual."""
+    sld = nome_registrado(host)
+    if len(sld) < 5:
+        return ""
+    for m in _MARCAS_LONGAS:
+        if m != sld and _distancia(sld, m, 1 if len(m) < 7 else 2) <= (1 if len(m) < 7 else 2):
+            return m
+    return ""
+
+
 def _host(url: str) -> str:
     return (urlsplit(_com_esquema(url)).hostname or "").lower()
 
@@ -335,4 +403,21 @@ def extrair(url: str) -> dict[str, float]:
         "num_parametros": len([p for p in partes.query.split("&") if p]),
         "punycode": int("xn--" in host),
         "plataforma": int(bool(host) and not tem_ip and em_plataforma(host)),
+        **_forma_do_nome("" if tem_ip else host),
+    }
+
+
+def _forma_do_nome(host: str) -> dict[str, float]:
+    sld = nome_registrado(host) if host else ""
+    letras = [c for c in sld if c.isalpha()]
+    seguidas = maior = 0
+    for c in sld:
+        seguidas = seguidas + 1 if c.isalpha() and c not in _VOGAIS else 0
+        maior = max(maior, seguidas)
+    return {
+        "marca_imitada": int(bool(host) and bool(marcas_imitadas(host))),
+        "marca_typo": int(bool(host) and bool(marca_parecida(host))),
+        "comprimento_sld": len(sld),
+        "vogais_sld": round(sum(c in _VOGAIS for c in letras) / max(len(letras), 1), 3),
+        "consoantes_seguidas": maior,
     }
